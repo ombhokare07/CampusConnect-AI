@@ -37,7 +37,7 @@ College departments, heads of department (HODs), placement cells, training offic
  │  │ 3. CollegeAdminAdapter (HOD / Faculty direct authoring portal)   │  │
  │  │ 4. ManualSubmissionAdapter (Student / CR vetted submissions)     │  │
  │  │ 5. HistoricalImportAdapter (Bulk chat exports)                   │  │
- │  │ 6. OCRUploadAdapter (Noticeboard photo / PDF scan extractor)     │  │
+ │  │ 6. OCRUploadAdapter (UTF-8 notice-text upload; hardened OCR is future work) │  │
  │  └──────────────────────────────────┬───────────────────────────────┘  │
  │                                     ▼                                  │
  │                      Internal Raw Message Envelope                     │
@@ -277,7 +277,7 @@ CREATE INDEX idx_notifications_user_unread ON notifications(user_id, is_read);
 - `POST /api/v1/ingestion/admin`: Direct announcement posting by HOD/Faculty with instant publishing.
 - `POST /api/v1/ingestion/manual`: Student representative submission.
 - `POST /api/v1/ingestion/import`: Bulk import for historical WhatsApp chat `.txt` export logs.
-- `POST /api/v1/ingestion/upload`: Noticeboard image/PDF upload for OCR and extraction.
+- `POST /api/v1/ingestion/upload`: UTF-8 `.txt`, `.md`, `.markdown`, or `.csv` notice upload. Image/PDF OCR is intentionally deferred until a hardened OCR worker is deployed.
 - `GET /api/v1/ingestion/status`: Real-time status of all ingestion streams and device health.
 
 ### 6.3 Announcements & Search (`/api/v1/announcements`)

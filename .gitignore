@@ -61,3 +61,26 @@ dist-ssr/
 .vscode/
 *.swp
 *.swo
+
+
+# Local databases and runtime logs
+*.db
+*.sqlite
+*.sqlite3
+*.log
+
+# Android Studio project metadata
+.idea/
+**/.idea/
+**/local.properties
+
+# Local Android backups
+**/local-dev-backup/
+
+# TypeScript build cache
+*.tsbuildinfo
+
+# Local secrets
+.env.*
+!.env.example
+

@@ -1,0 +1,50 @@
+package ai.campusconnect.collector.collector
+
+import android.service.notification.StatusBarNotification
+import java.security.MessageDigest
+import java.time.Instant
+
+data class ParsedNotification(
+    val id: String,
+    val sourceName: String,
+    val messageText: String,
+    val sender: String?,
+    val receivedAt: String,
+    val incompleteContent: Boolean,
+)
+
+object NotificationParser {
+    private val allowedPackages = setOf("com.whatsapp", "com.whatsapp.w4b")
+    private val placeholder = Regex("^(\\d+\\s+new messages?|new message|waiting for this message)\\.?$", RegexOption.IGNORE_CASE)
+
+    fun parse(notification: StatusBarNotification): ParsedNotification? {
+        val extras = notification.notification.extras
+        val source = (extras.getCharSequence("android.conversationTitle")
+            ?: extras.getCharSequence("android.title"))?.toString()?.trim().orEmpty()
+        val text = (extras.getCharSequence("android.bigText")
+            ?: extras.getCharSequence("android.text"))?.toString()?.trim().orEmpty()
+        if (source.isBlank() || text.isBlank()) return null
+        val sender = extras.getCharSequence("android.subText")?.toString()?.trim()?.ifBlank { null }
+        val receivedAt = Instant.ofEpochMilli(notification.postTime).toString()
+        return parseValues(notification.packageName, source, text, sender, receivedAt)
+    }
+
+    fun parseValues(
+        packageName: String,
+        source: String,
+        text: String,
+        sender: String?,
+        receivedAt: String,
+    ): ParsedNotification? {
+        if (packageName !in allowedPackages || source.isBlank() || text.isBlank()) return null
+        val stableInput = listOf(packageName, source, sender.orEmpty(), text, receivedAt).joinToString("|")
+        return ParsedNotification(
+            id = MessageDigest.getInstance("SHA-256").digest(stableInput.toByteArray()).joinToString("") { "%02x".format(it) },
+            sourceName = source,
+            messageText = text,
+            sender = sender,
+            receivedAt = receivedAt,
+            incompleteContent = placeholder.matches(text),
+        )
+    }
+}
