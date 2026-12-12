@@ -18,34 +18,47 @@ import com.google.android.material.switchmaterial.SwitchMaterial
 import kotlinx.coroutines.launch
 
 class MainActivity : AppCompatActivity() {
+
     private lateinit var preferences: CollectorPreferences
     private lateinit var collectionSwitch: SwitchMaterial
     private lateinit var backendUrl: EditText
     private lateinit var deviceId: EditText
     private lateinit var deviceToken: EditText
-    private lateinit var allowlist: EditText
     private lateinit var status: TextView
     private lateinit var stats: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+
         preferences = CollectorPreferences(applicationContext)
+
         collectionSwitch = findViewById(R.id.collectionSwitch)
         backendUrl = findViewById(R.id.backendUrlInput)
         deviceId = findViewById(R.id.deviceIdInput)
         deviceToken = findViewById(R.id.deviceTokenInput)
-        allowlist = findViewById(R.id.allowlistInput)
         status = findViewById(R.id.statusText)
         stats = findViewById(R.id.statsText)
 
-        findViewById<Button>(R.id.saveButton).setOnClickListener { save() }
+        findViewById<Button>(R.id.saveButton).setOnClickListener {
+            save()
+        }
+
         findViewById<Button>(R.id.notificationAccessButton).setOnClickListener {
-            startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"))
+            startActivity(
+                Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")
+            )
         }
+
         findViewById<Button>(R.id.batteryButton).setOnClickListener {
-            startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
+            startActivity(
+                Intent(
+                    Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                    Uri.parse("package:$packageName")
+                )
+            )
         }
+
         SyncScheduler.schedule(applicationContext)
     }
 
@@ -55,48 +68,83 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun save() {
-        val configuredAllowlist = allowlist.text.toString().split(",", "\n")
-.map { it.trim() }.filter { it.isNotEmpty() }.toSet()
         preferences.save(
             CollectorConfig(
                 backendUrl = backendUrl.text.toString(),
                 deviceId = deviceId.text.toString(),
                 deviceToken = deviceToken.text.toString(),
-                allowlist = configuredAllowlist,
-                collectionPaused = !collectionSwitch.isChecked,
-            ),
+                collectionPaused = !collectionSwitch.isChecked
+            )
         )
+
         SyncScheduler.schedule(applicationContext)
         SyncScheduler.enqueueNow(applicationContext)
-        Toast.makeText(this, "Settings saved", Toast.LENGTH_SHORT).show()
+
+        Toast.makeText(
+            this,
+            "Settings saved",
+            Toast.LENGTH_SHORT
+        ).show()
+
         render()
     }
 
     private fun render() {
         val config = preferences.read()
+
         backendUrl.setText(config.backendUrl)
         deviceId.setText(config.deviceId)
         deviceToken.setText(config.deviceToken)
-        allowlist.setText(config.allowlist.joinToString(", "))
+
         collectionSwitch.isChecked = !config.collectionPaused
-        val notificationAccess = android.provider.Settings.Secure.getString(
-            contentResolver,
-            "enabled_notification_listeners",
-        )?.contains(packageName).orFalse()
-        val backendConfigured = config.backendUrl.startsWith("https://") ||
-            (BuildConfig.DEBUG && config.backendUrl.startsWith("http://10.0.2.2:8000"))
+
+        val notificationAccess =
+            Settings.Secure.getString(
+                contentResolver,
+                "enabled_notification_listeners"
+            )?.contains(packageName) ?: false
+
+        val backendConfigured =
+            config.backendUrl.startsWith("https://") ||
+                (BuildConfig.DEBUG &&
+                    config.backendUrl.startsWith("http://10.0.2.2:8000"))
+
         status.text = buildString {
-            append("Notification access: ").append(if (notificationAccess) "granted" else "not granted")
-            append("\nCollector: ").append(if (config.collectionPaused) "paused" else "active")
-            append("\nBackend: ").append(if (backendConfigured) "configured" else "HTTPS URL required")
-            append("\nDevice: ").append(if (config.deviceId.isBlank() || config.deviceToken.isBlank()) "not provisioned" else "configured")
+            append("Notification access: ")
+            append(if (notificationAccess) "granted" else "not granted")
+
+            append("\nCollector: ")
+            append(if (config.collectionPaused) "paused" else "active")
+
+            append("\nCollection mode: Automatic")
+
+            append("\nBackend: ")
+            append(if (backendConfigured) "configured" else "HTTPS URL required")
+
+            append("\nDevice: ")
+            append(
+                if (
+                    config.deviceId.isBlank() ||
+                    config.deviceToken.isBlank()
+                ) "not provisioned" else "configured"
+            )
         }
+
         val collectorStats = preferences.stats()
+
         lifecycleScope.launch {
-            val buffered = CollectorDatabase.get(applicationContext).pendingNotificationDao().pendingCount()
-            stats.text = "Received: ${collectorStats.receivedCount}  â€¢  Uploaded: ${collectorStats.uploadedCount}  â€¢  Failed syncs: ${collectorStats.failedCount}\nBuffered: $buffered  â€¢  Last successful sync: ${collectorStats.lastSuccessfulSync ?: "never"}"
+            val buffered =
+                CollectorDatabase.get(applicationContext)
+                    .pendingNotificationDao()
+                    .pendingCount()
+
+            stats.text =
+                "Received: ${collectorStats.receivedCount} | " +
+                "Uploaded: ${collectorStats.uploadedCount} | " +
+                "Failed syncs: ${collectorStats.failedCount}\n" +
+                "Buffered: $buffered | " +
+                "Last successful sync: " +
+                (collectorStats.lastSuccessfulSync ?: "never")
         }
     }
-
-    private fun Boolean?.orFalse() = this ?: false
 }

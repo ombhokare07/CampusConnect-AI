@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
-import { authApi, getStoredToken, setStoredToken } from "@/lib/api";
+import { ApiError, authApi, getStoredToken, setStoredToken } from "@/lib/api";
 import type { User } from "@/types";
 
 interface AuthContextValue {
@@ -8,7 +8,7 @@ interface AuthContextValue {
   isAuthenticated: boolean;
   isStaff: boolean;
   isAdminOrHod: boolean;
-  login: (email: string, password: string) => Promise<void>;
+  login: (email: string, password: string) => Promise<User>;
   register: (payload: {
     email: string;
     password: string;
@@ -36,9 +36,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       const me = await authApi.getMe();
       setUser(me);
-    } catch {
-      setStoredToken(null);
-      setUser(null);
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) {
+        setStoredToken(null);
+        setUser(null);
+      }
     } finally {
       setIsLoading(false);
     }
@@ -48,10 +50,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     void refreshUser();
   }, [refreshUser]);
 
+  useEffect(() => {
+    const handleUnauthorized = () => {
+      setStoredToken(null);
+      setUser(null);
+      setIsLoading(false);
+    };
+    window.addEventListener("campusconnect:unauthorized", handleUnauthorized);
+    return () => window.removeEventListener("campusconnect:unauthorized", handleUnauthorized);
+  }, []);
+
   const login = async (email: string, password: string) => {
     const res = await authApi.login(email, password);
     setStoredToken(res.access_token);
     setUser(res.user);
+    return res.user;
   };
 
   const register = async (payload: {

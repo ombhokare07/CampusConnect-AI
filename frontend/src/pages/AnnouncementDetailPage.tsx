@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
   ArrowLeft,
@@ -22,6 +22,8 @@ import {
   getVerificationBadgeClasses,
 } from "@/lib/utils";
 import type { ApplicationStatus } from "@/types";
+import type { Announcement } from "@/types";
+import { ApiError, apiRequest } from "@/lib/api";
 
 const APP_STATUSES: { value: ApplicationStatus; label: string }[] = [
   { value: "interested", label: "Interested" },
@@ -34,7 +36,6 @@ const APP_STATUSES: { value: ApplicationStatus; label: string }[] = [
 export function AnnouncementDetailPage() {
   const { id } = useParams<{ id: string }>();
   const {
-    announcements,
     savedItems,
     toggleSave,
     updateSavedNote,
@@ -42,16 +43,57 @@ export function AnnouncementDetailPage() {
     updateApplicationStatus,
   } = useAnnouncements();
 
-  const announcement = announcements.find((a) => a.id === id);
+  const [announcement, setAnnouncement] = useState<Announcement | null>(null);
+  const [detailLoading, setDetailLoading] = useState(true);
+  const [detailError, setDetailError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [noteInput, setNoteInput] = useState(
     (id && savedItems[id]?.notes) || ""
   );
 
+  useEffect(() => {
+    if (!id) {
+      setDetailLoading(false);
+      setDetailError("Announcement not found.");
+      return;
+    }
+    let cancelled = false;
+    setDetailLoading(true);
+    setDetailError(null);
+    apiRequest<Announcement>(`/announcements/${id}`)
+      .then((item) => {
+        if (!cancelled) setAnnouncement(item);
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          setAnnouncement(null);
+          setDetailError(error instanceof ApiError ? error.message : "Announcement not found.");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setDetailLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [id]);
+
+  useEffect(() => {
+    setNoteInput((id && savedItems[id]?.notes) || "");
+  }, [id, savedItems]);
+
+  if (detailLoading) {
+    return (
+      <div className="bg-white rounded-xl border border-slate-200 p-10 text-center">
+        <p className="text-slate-500 text-sm">Loading announcement…</p>
+      </div>
+    );
+  }
+
   if (!announcement) {
     return (
       <div className="bg-white rounded-xl border border-slate-200 p-10 text-center space-y-3">
-        <p className="text-slate-700 font-medium">Announcement not found.</p>
+        <p className="text-slate-700 font-medium">{detailError || "Announcement not found."}</p>
         <Link to="/" className="inline-flex items-center gap-1.5 text-sm text-indigo-600 font-medium">
           <ArrowLeft className="h-4 w-4" /> Back to Dashboard
         </Link>

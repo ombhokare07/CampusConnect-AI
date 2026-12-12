@@ -12,60 +12,72 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 class CampusNotificationListener : NotificationListenerService() {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private val scope =
+        CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
-        android.util.Log.d("CampusCollector", "Notification received from: ${sbn.packageName}")
+        val packageName = sbn.packageName
 
-        val parsed = NotificationParser.parse(sbn)
+        // The parser remains responsible for accepting only
+        // supported WhatsApp / WhatsApp Business notifications.
+        val parsed = NotificationParser.parse(sbn) ?: return
 
-        if (parsed == null) {
-            android.util.Log.d("CampusCollector", "Notification rejected by parser")
-            return
-        }
+        val config =
+            CollectorPreferences(applicationContext).read()
 
-        android.util.Log.d(
-            "CampusCollector",
-            "Parsed source=${parsed.sourceName}, messagePresent=${parsed.messageText.isNotBlank()}"
-        )
-        val config = CollectorPreferences(applicationContext).read()
         if (config.collectionPaused) {
-            android.util.Log.d("CampusCollector", "Collection is paused")
             return
         }
-
-        if (!isAllowed(parsed.sourceName, config.allowlist)) {
-            android.util.Log.d(
-                "CampusCollector",
-                "Group rejected. Source=${parsed.sourceName}, allowlist=${config.allowlist}"
-            )
-            return
-        }
-
-        android.util.Log.d("CampusCollector", "Notification accepted for local storage")
 
         scope.launch {
-            val inserted = CollectorDatabase.get(applicationContext).pendingNotificationDao().insert(
+            val dao =
+                CollectorDatabase.get(applicationContext)
+                    .pendingNotificationDao()
+
+            val cutoff =
+                java.time.Instant.now()
+                    .minusSeconds(QUEUE_RETENTION_SECONDS)
+                    .toString()
+
+            dao.deleteOlderThan(cutoff)
+
+            if (dao.pendingCount() >= MAX_QUEUE_SIZE) {
+                android.util.Log.w(
+                    "CampusCollector",
+                    "Queue full; notification not buffered"
+                )
+                return@launch
+            }
+
+            val inserted = dao.insert(
                 PendingNotification(
                     id = parsed.id,
                     sourceName = parsed.sourceName,
                     messageText = parsed.messageText,
                     sender = parsed.sender,
                     receivedAt = parsed.receivedAt,
-                    incompleteContent = parsed.incompleteContent,
-                ),
+                    incompleteContent = parsed.incompleteContent
+                )
             )
+
             if (inserted != -1L) {
-                CollectorPreferences(applicationContext).recordReceived()
+                CollectorPreferences(applicationContext)
+                    .recordReceived()
+
                 SyncScheduler.enqueueNow(applicationContext)
+
+                android.util.Log.d(
+                    "CampusCollector",
+                    "Notification buffered from $packageName"
+                )
             }
         }
     }
 
-    private fun isAllowed(sourceName: String, allowlist: Set<String>): Boolean {
-        val normalized = sourceName.lowercase()
-return allowlist.isNotEmpty() && allowlist.any { allowed ->
-    normalized.contains(allowed.lowercase())
-}
+    private companion object {
+        const val MAX_QUEUE_SIZE = 500
+        const val QUEUE_RETENTION_SECONDS =
+            30L * 24L * 60L * 60L
     }
 }

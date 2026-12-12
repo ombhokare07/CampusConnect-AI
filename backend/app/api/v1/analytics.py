@@ -5,9 +5,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 
 from app.core.database import get_db
-from app.models.announcement import Announcement, AnnouncementCategory, AnnouncementPriority
+from app.models.announcement import Announcement, AnnouncementCategory, AnnouncementPriority, AnnouncementSource, VerificationStatus
 from app.models.message import OriginalMessage
 from app.schemas.analytics import AnalyticsOverviewResponse, CountPoint, MetricResponse, TrendPoint
+from app.services.expiry import active_announcement_filter
 
 router = APIRouter(prefix="/analytics", tags=["Analytics"])
 
@@ -19,11 +20,40 @@ def _as_utc(value: datetime) -> datetime:
 
 @router.get("/overview", response_model=AnalyticsOverviewResponse)
 async def analytics_overview(days: int = Query(30, ge=7, le=365), db: AsyncSession = Depends(get_db)):
-    """Privacy-safe aggregate metrics; no sender or student data is exposed."""
+    """Privacy-safe aggregate metrics; no sender or student data is exposed.
+
+    Excludes expired announcements (past 2-day grace period after deadline)
+    to align with student-facing views.
+    """
     now = datetime.now(timezone.utc)
     start = now - timedelta(days=days - 1)
-    announcements = (await db.execute(select(Announcement).where(Announcement.is_archived == False))).scalars().all()  # noqa: E712
-    sources = (await db.execute(select(OriginalMessage.source_name))).scalars().all()
+    announcements = (
+        await db.execute(
+            select(Announcement).where(
+                Announcement.is_archived == False,  # noqa: E712
+                Announcement.verification_status == VerificationStatus.VERIFIED.value,
+                active_announcement_filter(now),
+            )
+        )
+    ).scalars().all()
+    sources = (
+        await db.execute(
+            select(OriginalMessage.source_name)
+            .join(
+                AnnouncementSource,
+                AnnouncementSource.original_message_id == OriginalMessage.id,
+            )
+            .join(
+                Announcement,
+                Announcement.id == AnnouncementSource.announcement_id,
+            )
+            .where(
+                Announcement.is_archived == False,  # noqa: E712
+                Announcement.verification_status == VerificationStatus.VERIFIED.value,
+                active_announcement_filter(now),
+            )
+        )
+    ).scalars().all()
     category_counts: dict[str, int] = {}
     source_counts: dict[str, int] = {}
     trend_counts: dict = {}

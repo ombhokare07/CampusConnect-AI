@@ -34,6 +34,9 @@ interface PendingNotificationDao {
     @Query("SELECT COUNT(*) FROM pending_notifications")
     suspend fun pendingCount(): Int
 
+    @Query("DELETE FROM pending_notifications WHERE receivedAt < :cutoff")
+    suspend fun deleteOlderThan(cutoff: String): Int
+
     @Query("DELETE FROM pending_notifications WHERE id IN (:ids)")
     suspend fun deleteByIds(ids: List<String>): Int
 

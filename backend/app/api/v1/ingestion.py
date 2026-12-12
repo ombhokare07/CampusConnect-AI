@@ -115,7 +115,10 @@ async def ingest_android_notifications(
         details={"batch_size": len(payload.messages)},
     )
     device.messages_uploaded = (device.messages_uploaded or 0) + sum(
-        1 for result in results if result.status in {"created", "duplicate_merged", "ignored_unapproved"}
+        1
+        for result in results
+        if result.status
+        in {"created", "duplicate_merged", "ignored_unapproved", "ignored_irrelevant"}
     )
     await db.commit()
     return _summarize_results(results)
@@ -199,6 +202,7 @@ async def ingest_admin_announcement(
         "application_url": payload.application_url,
         "contact_info": payload.contact_info,
         "is_pinned": payload.is_pinned,
+        "bypass_ai_review": True,
     }
     envelope = CollegeAdminAdapter.to_envelope(
         message_text=payload.message_text,

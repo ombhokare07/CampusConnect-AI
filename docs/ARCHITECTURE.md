@@ -22,8 +22,8 @@ College departments, heads of department (HODs), placement cells, training offic
  │   CampusConnect Android Collector Device     │
  │  - NotificationListenerService                │
  │  - Package filter (com.whatsapp, .w4b)       │
- │  - Group Allowlist & Privacy Normalization   │
- │  - SQLite offline buffer & retry queue       │
+ │  - Source-agnostic notification intake       │
+ │  - Room offline buffer & retry queue         │
  │  - Device Token HTTPS Mutual Auth            │
  └──────────────────────┬───────────────────────┘
                         │
@@ -72,7 +72,7 @@ College departments, heads of department (HODs), placement cells, training offic
  │               (React 18+, Vite, TypeScript, Tailwind CSS, shadcn)      │
  │  - Student Dashboard (Category Feeds, Deadlines, Applications)         │
  │  - HOD / Faculty Portal (Direct Publishing, Source Management)         │
- │  - Moderator Review Queue (Low-confidence AI extractions)              │
+ │  - Moderator Review Queue (Android notices and uncertain AI results)    │
  │  - Android Device Management & Health Diagnostics                      │
  └────────────────────────────────────────────────────────────────────────┘
 ```
@@ -82,12 +82,12 @@ College departments, heads of department (HODs), placement cells, training offic
 ## 3. The Android Notification Bridge Deep-Dive
 
 ### 3.1 Mechanism of Action
-Because third-party scrapers or headless browser bots violate WhatsApp Terms of Service and lead to account bans or session breakages, CampusConnect AI employs a **dedicated physical Android device** with official WhatsApp installed and added to authorized college announcement groups.
+CampusConnect AI employs a **dedicated physical Android device** with official WhatsApp installed and explicit notification access. Use a dedicated, consented device/account and limit its conversations because Android may deliver personal as well as group notifications.
 
 1. **Android Framework Service:** The collector utilizes `android.service.notification.NotificationListenerService`, an official Android OS API that allows an authorized app to receive system callbacks (`onNotificationPosted`, `onNotificationRemoved`).
 2. **Explicit Permission Grant:** The OS enforces that the user must explicitly navigate to `Settings > Apps > Special App Access > Notification Access` and grant the CampusConnect Collector access.
 3. **Filtering & Package Identification:** The collector inspects `StatusBarNotification.packageName`. Only notifications from `com.whatsapp` and `com.whatsapp.w4b` (WhatsApp Business) are processed.
-4. **Group Allowlisting:** The collector checks the notification title against an administrator-curated list of approved group names (e.g., `["TE-COMP-OFFICIAL", "TPO-2025-BATCH", "AI-DS-DEPARTMENT"]`). Messages from private one-on-one contacts or unapproved personal chats are discarded in memory before storage or network transmission.
+4. **Source-agnostic intake:** There is no group-name allowlist or source-name rejection. Notifications with a title and body from either supported WhatsApp package enter the local queue and are sent to the authenticated backend. The backend preserves originals, ignores clearly irrelevant chat/placeholders, and requires human review for every Android-collected announcement before student publication.
 5. **Bundle Extraction:**
    - `Notification.EXTRA_TITLE`: Group name (or sender in direct chats).
    - `Notification.EXTRA_TEXT`: Announcement body preview.
@@ -95,9 +95,9 @@ Because third-party scrapers or headless browser bots violate WhatsApp Terms of 
    - `Notification.EXTRA_CONVERSATION_TITLE`: Subgroup / Community channel title.
    - `Notification.EXTRA_SUB_TEXT`: Sender identity within group context (e.g. `HOD Computer`, `TPO Coordinator`).
 6. **Local Persistence & Resilient Delivery:**
-   - Every eligible notification is saved into a local Android Room/SQLite database with status `PENDING`.
+   - Every eligible notification is saved into a local Android Room database with status `PENDING`.
    - A background `WorkManager` worker executes periodic sync tasks with exponential backoff and network constraints.
-   - When the backend responds with HTTP 200/201 and an ingestion confirmation ID, the local record is marked `SYNCED`.
+   - The local record is removed after an accepted result (created, duplicate, or ignored); an Android announcement may still be pending moderator review.
 
 ### 3.2 Operating System Restrictions & Mitigation
 - **Battery Optimization:** Android's Doze mode restricts network access when idle. CampusConnect Collector requests `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` and runs a foreground service with a persistent status notification (`CampusConnect Bridge Active`) to prevent process termination.
@@ -149,12 +149,12 @@ CREATE TABLE android_devices (
     created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
--- 3. Ingestion Sources & Approved Allowlist
+-- 3. Ingestion Sources & Source Attribution
 CREATE TABLE message_sources (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     source_type VARCHAR(50) NOT NULL, -- 'android_notification', 'whatsapp_cloud_api', 'college_admin', 'manual_submission', 'historical_import', 'ocr_upload'
     source_name VARCHAR(255) NOT NULL, -- e.g. "TE Computer Official", "TPO Notice Channel"
-    is_approved BOOLEAN DEFAULT TRUE,
+    is_approved BOOLEAN DEFAULT TRUE, -- Administrative metadata; not an ingestion filter.
     created_by UUID REFERENCES users(id),
     created_at TIMESTAMPTZ DEFAULT NOW()
 );
@@ -303,7 +303,7 @@ CREATE INDEX idx_notifications_user_unread ON notifications(user_id, is_read);
 - `PATCH /api/v1/admin/devices/{id}/revoke`: Revoke a device's access.
 - `GET /api/v1/admin/review-queue`: Low-confidence or flagged items requiring human moderation.
 - `POST /api/v1/admin/review-queue/{id}/resolve`: Approve or reject item.
-- `GET /api/v1/admin/sources`: List approved group allowlists and add new sources.
+- `GET /api/v1/admin/sources`: List tracked sources. `POST` creates source metadata and `PATCH` updates it; source names do not gate ingestion.
 
 ---
 
@@ -326,8 +326,9 @@ CREATE INDEX idx_notifications_user_unread ON notifications(user_id, is_read);
         │
         ▼
 [Pydantic Validation & Confidence Scoring]
-  ├── Category confidence >= 0.70 AND Required fields present -> AUTO-VERIFIED
-  └── Category confidence < 0.70 OR Ambiguous date -> ROUTED TO REVIEW QUEUE
+  ├── Android notification -> ALWAYS ROUTED TO HUMAN REVIEW
+  ├── Other uncertain/incomplete/possible duplicate -> ROUTED TO REVIEW QUEUE
+  └── Authorized direct administration -> May bypass AI review
 ```
 
 ---
@@ -354,7 +355,7 @@ CREATE INDEX idx_notifications_user_unread ON notifications(user_id, is_read);
 6. **PHASE 6: Duplicate Detection** — Multi-stage deduplication: SHA-256 hash match, normalized text similarity, and canonical parent-child aggregation.
 7. **PHASE 7: Android Notification Collector** — Native Android Kotlin app with NotificationListenerService, local Room DB, and background worker.
 8. **PHASE 8: Device Registration & Secure Synchronization** — Mutual authentication via device tokens, heartbeat pings, and battery/sync telemetry.
-9. **PHASE 9: College Administration Portal** — HOD direct publishing, moderation review queue, and group allowlist management.
+9. **PHASE 9: College Administration Portal** — HOD direct publishing, moderation review queue, source attribution, and device/account governance.
 10. **PHASE 10: Official WhatsApp Business Integration** — Webhook signature verification and incoming Meta message adapter.
 11. **PHASE 11: Notifications & Analytics** — Deadline reminder engine, student in-app alerts, category trend statistics.
 12. **PHASE 12: Testing and Cloud Deployment** — End-to-end testing, Dockerization, and deployment manuals for Vercel, Render, and APK releases.

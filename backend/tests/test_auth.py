@@ -4,14 +4,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 
 from app.core.security import get_password_hash
+from app.core.config import settings
 from app.models.audit import AuditLog
 from app.models.user import User, UserRole
 
 
 @pytest.mark.asyncio
 async def test_register_first_user_and_prevent_privilege_escalation(
-    client: AsyncClient, db_session: AsyncSession
+    client: AsyncClient, db_session: AsyncSession, monkeypatch
 ):
+    monkeypatch.setattr(settings, "INITIAL_ADMIN_BOOTSTRAP_SECRET", "first-admin-bootstrap")
     # First user in empty DB can bootstrap as admin
     res1 = await client.post(
         "/api/v1/auth/register",
@@ -20,6 +22,7 @@ async def test_register_first_user_and_prevent_privilege_escalation(
             "password": "StrongPass123!",
             "full_name": "First Admin",
             "role": "admin",
+            "bootstrap_secret": "first-admin-bootstrap",
         },
     )
     assert res1.status_code == 201
@@ -117,20 +120,24 @@ async def test_login_me_profile_update_change_password_and_logout(
     )
     assert pw_res.status_code == 200
 
-    # Logout revokes token
-    logout_res = await client.post("/api/v1/auth/logout", headers=headers)
-    assert logout_res.status_code == 200
+    # Password changes invalidate all previously issued tokens.
+    old_token_me = await client.get("/api/v1/auth/me", headers=headers)
+    assert old_token_me.status_code == 401
 
-    # Revoked token is rejected
-    me_after_logout = await client.get("/api/v1/auth/me", headers=headers)
-    assert me_after_logout.status_code == 401
-
-    # Login with new password works
+    # Login with new password works and the new token can be logged out normally.
     new_login = await client.post(
         "/api/v1/auth/login",
         json={"email": "student1@campusconnect.edu", "password": "NewStrongPass99!"},
     )
     assert new_login.status_code == 200
+    new_headers = {"Authorization": f"Bearer {new_login.json()['access_token']}"}
+
+    logout_res = await client.post("/api/v1/auth/logout", headers=new_headers)
+    assert logout_res.status_code == 200
+
+    # Revoked token is rejected
+    me_after_logout = await client.get("/api/v1/auth/me", headers=new_headers)
+    assert me_after_logout.status_code == 401
 
     # Verify audit logs recorded
     logs = (await db_session.execute(select(AuditLog))).scalars().all()

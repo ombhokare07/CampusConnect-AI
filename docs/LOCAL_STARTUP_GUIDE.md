@@ -77,7 +77,7 @@ Set-Location 'D:\CAMPUSCONNECT AI\android-collector'
 .\gradlew.bat assembleDebug
 ```
 
-For a real device, enable Developer Options and USB debugging, then verify `adb devices`. Use an administrator-provisioned device ID/token, grant notification access in Android settings, configure only approved group allowlists, and set an HTTPS backend URL. Do not use WhatsApp Web automation or unapproved groups.
+For a real device, enable Developer Options and USB debugging, then verify `adb devices`. Use an administrator-provisioned device ID/token, grant notification access in Android settings, and set an HTTPS backend URL. There is no group-name allowlist; use a dedicated, consented device/account because eligible personal as well as group notifications may be collected. Android-collected announcements remain pending until moderator review. Do not use WhatsApp Web automation.
 
 ## Shutdown
 
@@ -94,3 +94,15 @@ For a real device, enable Developer Options and USB debugging, then verify `adb 
 | Docker API denied | Start Docker Desktop and verify engine access with `docker info`. |
 | Missing Gradle/ADB | Install/configure Android Studio and its SDK; do not guess SDK paths. |
 | No Gemini key | Leave it unset to use the supported conservative fallback. |
+
+## Verified 11 December 2026 state
+
+- Docker Compose is already running with healthy PostgreSQL 16, backend, and frontend containers.
+- Backend is available at `http://127.0.0.1:8000`; Swagger is at `http://127.0.0.1:8000/docs`.
+- Compose frontend is available at `http://127.0.0.1:3000`.
+- Alembic is at head `a7c3e5f9b210` for PostgreSQL.
+- Android Studio and SDK are installed. ADB is at `C:\Users\ombho\AppData\Local\Android\Sdk\platform-tools\adb.exe`.
+- Gradle wrapper 8.9 is compatible with the existing AGP 8.7.3/JDK 17 configuration.
+- Backend 97-test suite, frontend 6-test suite, frontend build, Android unit tests, and Android debug APK build pass.
+- `/health`, `/api/v1/health`, `/ready`, and live synthetic registration/login/manual-ingestion smoke checks pass.
+- No physical Android device is attached. Notification access and real WhatsApp collection require a dedicated authorized device and user interaction.

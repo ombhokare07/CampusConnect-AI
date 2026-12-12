@@ -30,11 +30,11 @@ The software implementation is complete. The following external actions remain m
 
 1. Provision managed PostgreSQL, a production HTTPS domain, and a secret store; set real production values for `SECRET_KEY`, `DATABASE_URL`, CORS, Gemini, and optional Meta variables.
 2. Run `alembic upgrade head`, verify `/ready`, and configure backups plus restore testing.
-3. Have an authorized administrator provision the dedicated Android device, grant notification access, configure the approved-group allowlist, and complete the physical-device validation in [Phase 17 testing](PHASE_17_TESTING.md).
+3. Have an authorized administrator provision the dedicated, consented Android device, grant notification access, and complete the physical-device validation in [Phase 17 testing](PHASE_17_TESTING.md). No group-name allowlist is used; Android-collected announcements require moderator review.
 4. If Meta is used, complete webhook verification and test a signed event. It remains separate from arbitrary group collection.
 5. Obtain institutional consent, set the college-approved retention windows, and schedule the protected deadline-reminder and retention endpoints.
 6. Use a shared CDN/API-gateway rate limit before horizontal scaling; the bundled limiter is intentionally a single-process safeguard.
 
 ## Completion standard
 
-Do not mark the service as production-live until every release-gate item is evidenced by the college deployment owner. This preserves the project’s core constraints: no unofficial WhatsApp scraping, only approved-source collection, original-message preservation, and explicit administrative accountability.
+Do not mark the service as production-live until every release-gate item is evidenced by the college deployment owner. This preserves the project’s core constraints: no unofficial WhatsApp scraping, source-name-agnostic intake with source attribution, original-message preservation, mandatory review of Android-collected announcements, and explicit administrative accountability.

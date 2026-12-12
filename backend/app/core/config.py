@@ -1,4 +1,4 @@
-from typing import List, Union
+﻿from typing import List, Union
 from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -18,7 +18,7 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24  # 24 hours
 
     # Database
-    DATABASE_URL: str = "sqlite+aiosqlite:///./campusconnect.db"
+    DATABASE_URL: str = "postgresql+asyncpg://postgres:local-development-only@127.0.0.1:5433/campusconnect"
 
     # AI Provider
     GEMINI_API_KEY: str = ""
@@ -29,8 +29,8 @@ class Settings(BaseSettings):
     DUPLICATE_CANDIDATE_LIMIT: int = 500
 
     # Ingestion & Security
-    APPROVED_GROUP_NAMES: str = "TE-COMP-OFFICIAL,TPO-2025,AI-DS-DEPARTMENT,CAMPUS-UPDATES,COLLEGE-NOTICES,PLACEMENT-CELL"
     ANDROID_COLLECTOR_DEFAULT_SECRET: str = "collector-bootstrap-secret-change-in-prod"
+    INITIAL_ADMIN_BOOTSTRAP_SECRET: str = ""
     RATE_LIMIT_REQUESTS: int = 120
     RATE_LIMIT_WINDOW_SECONDS: int = 60
     TRUST_PROXY_HEADERS: bool = False
@@ -50,10 +50,6 @@ class Settings(BaseSettings):
     def cors_origins_list(self) -> List[str]:
         return [origin.strip() for origin in self.CORS_ORIGINS.split(",") if origin.strip()]
 
-    @property
-    def approved_groups_list(self) -> List[str]:
-        return [g.strip().lower() for g in self.APPROVED_GROUP_NAMES.split(",") if g.strip()]
-
     @model_validator(mode="after")
     def validate_production_secrets(self):
         if self.ENVIRONMENT.lower() == "production":
@@ -66,6 +62,19 @@ class Settings(BaseSettings):
                 raise ValueError("SECRET_KEY must be a unique value of at least 32 characters in production.")
             if self.DATABASE_URL.startswith("sqlite"):
                 raise ValueError("Production requires a managed PostgreSQL DATABASE_URL, not SQLite.")
+            if "*" in self.cors_origins_list:
+                raise ValueError("CORS_ORIGINS must not contain '*' in production.")
+            if any(origin.startswith(("http://", "https://localhost", "https://127.0.0.1")) for origin in self.cors_origins_list):
+                raise ValueError("CORS_ORIGINS must contain only deployed HTTPS origins in production.")
+            if not self.WHATSAPP_APP_SECRET and self.WHATSAPP_CLOUD_API_TOKEN:
+                raise ValueError("WHATSAPP_APP_SECRET is required when the WhatsApp Cloud API is configured in production.")
+            if self.WHATSAPP_WEBHOOK_VERIFY_TOKEN in {"", "campusconnect_meta_verify_token"}:
+                raise ValueError("WHATSAPP_WEBHOOK_VERIFY_TOKEN must be a unique value in production.")
+            if self.ANDROID_COLLECTOR_DEFAULT_SECRET in {
+                "",
+                "collector-bootstrap-secret-change-in-prod",
+            }:
+                raise ValueError("ANDROID_COLLECTOR_DEFAULT_SECRET must be unique in production.")
         return self
 
 

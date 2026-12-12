@@ -25,12 +25,12 @@ In universities and colleges, HODs, faculty members, and placement officers shar
 - **Phase 1:** Repository structure, architecture documentation, environment configuration, and local container setup.
 - **Phase 2:** SQLAlchemy/Alembic schema, JWT authentication, role-based access control, audit logging, and core user/device models.
 - **Phase 3:** React/Vite dashboard, responsive category and announcement views, authentication screens, profile, notifications, and administrative UI.
-- **Phase 4:** FastAPI unified ingestion APIs, source adapters, secure Android-device authentication, official webhook verification, idempotency, allowlists, raw-message preservation, and persistence.
+- **Phase 4:** FastAPI unified ingestion APIs, source adapters, secure Android-device authentication, official webhook verification, idempotency, raw-message preservation, and persistence.
 - **Phase 5:** Provider-agnostic AI enrichment with Gemini support, safe fallback classification/extraction, date normalization, confidence and moderator-review routing.
 - **Phase 6:** Exact and conservative near-duplicate detection, canonical-source lineage, and moderator review for uncertain matches.
-- **Phase 7:** Native Kotlin Android notification collector with explicit notification access, local encrypted settings, Room offline queue, group allowlists, and WorkManager HTTPS synchronization.
+- **Phase 7:** Native Kotlin Android notification collector with explicit notification access, encrypted settings, a Room offline queue, source-name-agnostic notification intake, and WorkManager synchronization.
 - **Phase 8:** Administrator-controlled device provisioning, bcrypt-protected one-time credentials, heartbeat telemetry, token rotation, revocation, audit logs, and collector-health visibility in the portal.
-- **Phase 9:** College administration portal for official publishing, source allowlists, AI-review resolution, canonical announcement curation, processing-failure monitoring, device visibility, and account governance.
+- **Phase 9:** College administration portal for official publishing, AI-review resolution, canonical announcement curation, processing-failure monitoring, device visibility, and account governance.
 - **Phase 10:** Official WhatsApp Business Platform webhook adapter with Meta HMAC verification, idempotent incoming-message conversion, production configuration guardrails, and a credential-safe integration health view.
 - **Phase 11:** Preference-controlled in-app opportunity/academic alerts, idempotent deadline reminders, and privacy-safe category, source, and trend analytics.
 - **Phase 12:** Expanded automated verification, Alembic migration coverage, container images, reverse-proxy configuration, and cloud deployment/runbook documentation.
@@ -59,6 +59,8 @@ See [Master-plan Phase 19 engineering quality](docs/PHASE_19_ENGINEERING_QUALITY
 ### Local execution status
 
 The verified Windows setup, commands, and environment limitations are recorded in the [local execution audit](docs/LOCAL_EXECUTION_AUDIT.md), [local startup guide](docs/LOCAL_STARTUP_GUIDE.md), and [test report](docs/LOCAL_EXECUTION_TEST_REPORT.md).
+
+The complete repository-wide acceptance summary is in [Final Acceptance Report](docs/FINAL_ACCEPTANCE_REPORT.md). Controlled Docker Hub publication steps are documented in [Docker Hub Publication Guide](docs/DOCKER_HUB_PUBLICATION.md); no images are published by this repository's automation.
 
 ---
 
@@ -123,4 +125,4 @@ The webhook accepts only official signed platform events. It is intentionally no
 ## 🛡️ Privacy & Compliance
 - **Zero Unofficial Scraping:** No headless browser sessions, reverse-engineered protocols, or cookie theft.
 - **Explicit OS Authorization:** Uses native Android `NotificationListenerService` granted explicitly by the device administrator.
-- **Group Allowlists:** Only notifications matching approved academic group keywords are processed; personal chats are immediately dropped in memory.
+- **Content-filtered intake with moderation:** WhatsApp and WhatsApp Business notifications are accepted regardless of group name only when their text contains a recognized campus-announcement cue. Other previews are discarded before local queueing, and the backend repeats this check before persistence. Cue matches are candidates, not semantic verification; Android-collected candidates require human review before student publication. Use a dedicated, consented device because notification access exposes previews while enabled.

@@ -15,6 +15,10 @@ data class ParsedNotification(
 
 object NotificationParser {
     private val allowedPackages = setOf("com.whatsapp", "com.whatsapp.w4b")
+    private val announcementCue = Regex(
+        """\b(?:internship|internships|placement|placements|hackathon|workshop|seminar|scholarship|competition|recruitment|job\s+opportunit(?:y|ies)|registration|register|apply|application|applications|deadline|last\s+date|eligibility|vacancy|vacancies|exam|examination|assignment|submit|submission|official\s+notice|students\s+are\s+required|please\s+attend|shortlisted|selected\s+candidates)\b""",
+        RegexOption.IGNORE_CASE,
+    )
     private val placeholder = Regex("^(\\d+\\s+new messages?|new message|waiting for this message)\\.?$", RegexOption.IGNORE_CASE)
 
     fun parse(notification: StatusBarNotification): ParsedNotification? {
@@ -36,7 +40,13 @@ object NotificationParser {
         sender: String?,
         receivedAt: String,
     ): ParsedNotification? {
-        if (packageName !in allowedPackages || source.isBlank() || text.isBlank()) return null
+        if (
+            packageName !in allowedPackages ||
+            source.isBlank() ||
+            text.isBlank() ||
+            !announcementCue.containsMatchIn(text) ||
+            placeholder.matches(text)
+        ) return null
         val stableInput = listOf(packageName, source, sender.orEmpty(), text, receivedAt).joinToString("|")
         return ParsedNotification(
             id = MessageDigest.getInstance("SHA-256").digest(stableInput.toByteArray()).joinToString("") { "%02x".format(it) },
@@ -44,7 +54,7 @@ object NotificationParser {
             messageText = text,
             sender = sender,
             receivedAt = receivedAt,
-            incompleteContent = placeholder.matches(text),
+            incompleteContent = false,
         )
     }
 }

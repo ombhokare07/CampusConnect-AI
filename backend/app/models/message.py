@@ -1,12 +1,21 @@
 import uuid
 from datetime import datetime, timezone
-from sqlalchemy import Column, String, Text, DateTime, ForeignKey
+from sqlalchemy import Column, String, Text, DateTime, ForeignKey, Index
 from app.core.database import Base
 from app.models.base import GUID
 
 
 class OriginalMessage(Base):
     __tablename__ = "original_messages"
+    __table_args__ = (
+        Index(
+            "uq_original_external_message",
+            "source_type",
+            "source_name",
+            "external_message_id",
+            unique=True,
+        ),
+    )
 
     id = Column(GUID, primary_key=True, default=uuid.uuid4)
     source_id = Column(GUID, ForeignKey("message_sources.id"), nullable=True)

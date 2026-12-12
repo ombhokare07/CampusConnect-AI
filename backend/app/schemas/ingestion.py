@@ -24,7 +24,7 @@ class AndroidBatchSyncPayload(BaseModel):
 
 
 class IngestionResultItem(BaseModel):
-    status: str  # "created", "duplicate_merged", "ignored_unapproved", "failed"
+    status: str  # "created", "duplicate_merged", "ignored_irrelevant", "failed"
     announcement_id: Optional[UUID] = None
     original_message_id: Optional[UUID] = None
     title: Optional[str] = None

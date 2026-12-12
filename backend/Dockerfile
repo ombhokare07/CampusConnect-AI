@@ -9,5 +9,9 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY . .
 
+RUN addgroup --system campusconnect && adduser --system --ingroup campusconnect campusconnect
+RUN chown -R campusconnect:campusconnect /app
+USER campusconnect
+
 EXPOSE 8000
 CMD ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"]

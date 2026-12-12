@@ -23,6 +23,7 @@ class UserBase(BaseModel):
 
 class UserCreate(UserBase):
     password: str
+    bootstrap_secret: Optional[str] = None
 
     @field_validator("password")
     @classmethod

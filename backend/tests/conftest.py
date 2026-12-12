@@ -13,8 +13,16 @@ from app.core.security import create_access_token, get_password_hash
 from app.main import app
 from app.models.user import User, UserRole
 from app.models.device import AndroidDevice
+from app.core.rate_limit import rate_limiter
 
 DEVICE_TEST_TOKEN = "super-secret-device-token"
+
+
+@pytest.fixture(autouse=True)
+def clear_rate_limiter_state():
+    rate_limiter._visits.clear()
+    yield
+    rate_limiter._visits.clear()
 
 
 @pytest_asyncio.fixture

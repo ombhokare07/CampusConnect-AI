@@ -5,7 +5,7 @@
 The Python test suite covers:
 
 - Android-device authentication, device provisioning, token rotation/revocation, payload-device mismatches, and Android ingestion idempotency.
-- Source allowlists, empty/hidden notification previews, exact and near-duplicate handling, raw-message persistence, and canonical source lineage.
+- Acceptance of unfamiliar source names without a group allowlist, casual/placeholder filtering, mandatory Android-announcement review, exact and near-duplicate handling, raw-message persistence, and canonical source lineage.
 - Official WhatsApp webhook verification, invalid/missing signatures, malformed requests, and adapter ingestion.
 - AI fallback extraction, ambiguous deadline review routing, and a simulated Gemini-provider outage.
 - Schema migrations, uniqueness constraints, authentication, revoked sessions, protected roles/routes, notification preference behavior, idempotent deadline alerts, analytics privacy, upload restrictions, retention, and rate limiting.
@@ -29,20 +29,20 @@ The production build type-checks the React application and generates the deploya
 
 ## Android collector verification
 
-The native unit tests cover package filtering, incomplete previews, WhatsApp Business notifications, empty payload rejection, and deterministic local duplicate IDs. Run them from Android Studio or with a Gradle wrapper:
+The native unit tests cover package filtering, incomplete previews, WhatsApp Business notifications, empty payload rejection, and deterministic local duplicate IDs. Run them from `android-collector/` in PowerShell:
 
-```bash
-./gradlew testDebugUnitTest
+```powershell
+.\gradlew.bat testDebugUnitTest
 ```
 
-This workspace currently has Java 21 but does not have a Gradle executable or a checked-in `gradlew` wrapper, so Android unit tests cannot be executed in this environment. This is recorded rather than treated as a passing test. Before release, open `android-collector/` in Android Studio, run the unit tests, then perform the physical-device checklist below.
+The checked-in Gradle wrapper can run the Android unit tests and assemble the debug APK. These checks do not replace the physical-device checklist below.
 
 ## Required physical-device checks
 
-1. Enable notification access and an approved group allowlist on the dedicated device.
-2. Send an eligible group announcement, then confirm it appears once in the portal with correct source lineage.
+1. Enable notification access on the dedicated, consented device; no group-name allowlist is configured.
+2. Send an eligible announcement from an unfamiliar group name, then confirm it is ingested once with correct source lineage and remains pending moderator review.
 3. Send a duplicate, disable network, re-enable network, and verify Room retry/synchronization behavior.
 4. Test hidden previews, muted/disabled notifications, invalid device credentials, token rotation, and revocation.
-5. Confirm that private/unapproved chats are never queued or transmitted.
+5. Confirm casual chat and placeholders do not create announcements, and verify that notification previews are collected only on the designated device/account.
 
 These checks require a real authorized Android device and WhatsApp notification delivery; they cannot be truthfully emulated by the backend test suite.

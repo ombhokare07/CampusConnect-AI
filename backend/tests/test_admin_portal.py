@@ -41,6 +41,13 @@ async def test_staff_can_manage_sources_review_and_curated_announcements(client,
     assert updated.json()["priority"] == "High"
     assert updated.json()["is_archived"] is True
 
+    verification_bypass = await client.patch(
+        f"/api/v1/announcements/{announcement_id}",
+        headers=role_users["faculty"]["headers"],
+        json={"verification_status": "verified"},
+    )
+    assert verification_bypass.status_code == 422
+
     announcement = (await db_session.execute(select(Announcement).where(Announcement.id == announcement_id))).scalars().one()
     review = ReviewQueueItem(announcement_id=announcement.id, reason="manual_verification")
     db_session.add(review)

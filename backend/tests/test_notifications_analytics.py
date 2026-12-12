@@ -76,3 +76,29 @@ async def test_analytics_returns_aggregate_data_without_private_message_content(
     assert body["metrics"]["total_announcements"] == 1
     assert body["category_distribution"] == [{"name": "Hackathon", "count": 1}]
     assert "full_content" not in analytics.text
+
+
+@pytest.mark.asyncio
+async def test_pending_announcements_do_not_create_notifications_or_public_analytics(
+    client, db_session, role_users
+):
+    submitted = await client.post(
+        "/api/v1/ingestion/manual",
+        headers=role_users["student"]["headers"],
+        json={
+            "source_name": "Student Submission",
+            "message_text": "An uncertain workshop or personal schedule update.",
+        },
+    )
+    assert submitted.status_code == 201
+
+    inbox = await client.get(
+        "/api/v1/notifications",
+        headers=role_users["student"]["headers"],
+    )
+    assert inbox.status_code == 200
+    assert inbox.json() == []
+
+    analytics = await client.get("/api/v1/analytics/overview?days=30")
+    assert analytics.status_code == 200
+    assert analytics.json()["metrics"]["total_announcements"] == 0

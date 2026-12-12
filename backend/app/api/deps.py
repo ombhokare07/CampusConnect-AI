@@ -1,4 +1,5 @@
 import uuid
+from datetime import datetime, timezone
 from typing import List, Optional
 from fastapi import Depends, HTTPException, status, Header
 from fastapi.security import OAuth2PasswordBearer
@@ -13,8 +14,33 @@ from app.models.device import AndroidDevice
 from app.models.token import RevokedToken
 
 oauth2_scheme = OAuth2PasswordBearer(
-    tokenUrl=f"{settings.API_V1_PREFIX}/auth/login"
+    tokenUrl=f"{settings.API_V1_PREFIX}/auth/token"
+
 )
+
+oauth2_scheme_optional = OAuth2PasswordBearer(
+    tokenUrl=f"{settings.API_V1_PREFIX}/auth/token",
+    auto_error=False,
+
+)
+
+
+def _token_was_issued_before_user_update(payload: dict, user: User) -> bool:
+    password_changed_at = getattr(user, "password_changed_at", None)
+    if password_changed_at is None:
+        return False
+    token_changed_at = payload.get("pwd_changed_at")
+    if token_changed_at is None:
+        return True
+    try:
+        changed = password_changed_at
+        if changed.tzinfo is None:
+            changed = changed.replace(tzinfo=timezone.utc)
+        else:
+            changed = changed.astimezone(timezone.utc)
+        return float(token_changed_at) != changed.timestamp()
+    except (TypeError, ValueError, OverflowError):
+        return True
 
 
 async def get_current_user(
@@ -53,6 +79,8 @@ async def get_current_user(
     user = result.scalars().first()
     if user is None:
         raise credentials_exception
+    if _token_was_issued_before_user_update(payload, user):
+        raise credentials_exception
     return user
 
 
@@ -65,6 +93,47 @@ async def get_current_active_user(
             detail="Inactive user"
         )
     return current_user
+
+
+async def get_optional_current_user(
+    token: Optional[str] = Depends(oauth2_scheme_optional),
+    db: AsyncSession = Depends(get_db)
+) -> Optional[User]:
+    """Get current user if token is valid, otherwise return None.
+
+    Does not raise 401 for missing or invalid tokens - returns None instead.
+    """
+    if not token:
+        return None
+    try:
+        payload = decode_access_token(token)
+        if payload is None:
+            return None
+
+        jti = payload.get("jti")
+        if jti:
+            revoked_res = await db.execute(select(RevokedToken).where(RevokedToken.jti == jti))
+            if revoked_res.scalars().first() is not None:
+                return None
+
+        user_id_str: str = payload.get("sub")
+        if user_id_str is None:
+            return None
+
+        try:
+            user_uuid = uuid.UUID(user_id_str)
+        except ValueError:
+            return None
+
+        result = await db.execute(select(User).where(User.id == user_uuid))
+        user = result.scalars().first()
+        if user is None or not user.is_active:
+            return None
+        if _token_was_issued_before_user_update(payload, user):
+            return None
+        return user
+    except Exception:
+        return None
 
 
 def require_roles(allowed_roles: List[UserRole]):

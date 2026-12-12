@@ -19,7 +19,11 @@ target_metadata = Base.metadata
 
 
 def get_url() -> str:
-    return config.get_main_option("sqlalchemy.url") or settings.DATABASE_URL
+    configured = config.get_main_option("sqlalchemy.url")
+    default_sqlite = "sqlite+aiosqlite:///./campusconnect.db"
+    if configured and configured != default_sqlite:
+        return configured
+    return settings.DATABASE_URL
 
 
 def render_item(type_, obj, autogen_context):

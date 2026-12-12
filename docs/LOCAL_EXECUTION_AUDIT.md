@@ -1,16 +1,16 @@
-# Local execution audit — 29 November 2026
+# Local execution audit — 11 December 2026
 
-This audit is read-only. It records the actual workspace state before service startup, package installation, Android setup, or database mutation.
+This audit records the actual workspace state before further service startup, package installation, Android setup, or database mutation.
 
 ## Detected architecture
 
 | Component | Actual implementation | Entry point / configuration |
 | --- | --- | --- |
 | Backend | Python 3.11 FastAPI, async SQLAlchemy, Alembic | `backend/app/main.py`; `uvicorn app.main:app` |
-| Frontend | React 18, Vite, TypeScript, Tailwind | `frontend/src/main.tsx`; Vite port `5173` with `/api` proxy to `http://localhost:8000` |
+| Frontend | React 18, Vite, TypeScript | `frontend/src/main.tsx`; Vite port `5173` with `/api` proxy to `http://localhost:8000` |
 | Android | Kotlin Android app, AGP 8.7.3, Kotlin 2.0.21 | `android-collector/`; app ID `ai.campusconnect.collector`; min SDK 26, target/compile SDK 35 |
-| Local database | SQLite is the active default | `backend/alembic.ini` and `Settings.DATABASE_URL` both point to `sqlite+aiosqlite:///./campusconnect.db` |
-| Optional container database | PostgreSQL 16 in Compose | `docker-compose.yml`, port `5432`; backend container is configured for PostgreSQL |
+| Local database | PostgreSQL is the active configuration | `backend/app/core/config.py` defaults to `postgresql+asyncpg://postgres:...@127.0.0.1:5433/campusconnect`; `backend/.env` exists |
+| Container databases | PostgreSQL 16 in this Compose stack; a separate PostgreSQL 15 container is also running | `docker-compose.yml` publishes host port `5433`; another container exposes port `5432` |
 | AI | Gemini when `GEMINI_API_KEY` is set; conservative rule-based fallback otherwise | `backend/app/services/ai/service.py` |
 | Collector transport | Retrofit HTTPS batch sync plus heartbeat, Android Room queue and WorkManager | `android-collector/app/src/main/java/.../network/IngestionApi.kt` |
 
@@ -19,53 +19,57 @@ This audit is read-only. It records the actual workspace state before service st
 | Check | Actual result | Status |
 | --- | --- | --- |
 | System Python | Python 3.11.9 | Available |
-| Backend virtual environment | `backend/venv` exists; Python 3.11.9; `pip check` reported no broken requirements | Ready |
+| Backend virtual environment | `backend/venv` exists; Python 3.11.9; `pip check` reports no broken requirements | Ready |
+| Timezone support | `Asia/Kolkata` resolves through `zoneinfo` | Ready |
 | Node / npm | Node v24.13.0 / npm 11.6.2 | Available; newer than the documented minimum |
 | Docker CLI / Compose | Docker 29.9.2 / Compose v5.6.1 | Installed |
-| Docker daemon | Docker API access denied for `dockerDesktopLinuxEngine` | Blocked until Docker Desktop is running and this user has access |
-| Java | OpenJDK 21.0.13 | Compatible with the project’s Java 17 bytecode target |
-| Gradle | Global `gradle` command absent | Missing |
-| Gradle wrapper | No `gradlew.bat`, `gradlew`, or wrapper properties in `android-collector/` | Missing |
-| Android SDK / ADB | `ANDROID_HOME` and `ANDROID_SDK_ROOT` unset; `adb` command absent | Missing/unconfigured |
-| Android Studio | No installation was discovered under `C:\Program Files\Android` | Not detected |
-| Backend `.env` | Not present | Expected for local override; defaults currently select SQLite |
+| Docker daemon | Docker server is reachable | Ready |
+| Docker services | Backend, frontend, and PostgreSQL 16 are running and healthy; a separate PostgreSQL 15 container is also running | Existing state; preserve |
+| Java | OpenJDK 17.0.21.1 | Compatible with Android Java 17 target |
+| Gradle | Global `gradle` command absent | Not required because the project wrapper exists |
+| Gradle wrapper | `gradlew.bat`, `gradlew`, and `gradle-wrapper.properties` exist | Gradle 8.9 / AGP 8.7.3 |
+| Android SDK / ADB | Android SDK exists at `C:\Users\ombho\AppData\Local\Android\Sdk`; ADB exists under `platform-tools` | SDK is present; add Platform Tools to `PATH` or invoke ADB by full path |
+| Android Studio | Installed at `C:\Program Files\Android\Android Studio` | Available |
+| Android SDK level | Project requires compile/target SDK 35 and min SDK 26 | SDK contents and required platform must be confirmed by Gradle synchronization |
+| Backend `.env` | `backend/.env` exists | Existing local override; credentials or secrets must not be disclosed |
+| Local SQLite file | `backend/campusconnect.db` is not present | Do not create or switch databases without explicit intent |
+| Existing database backup | `backend/campusconnect.demo-backup-20261207-075712.db` exists | Preserve; do not restore or delete |
 
 ## Database determination
 
-SQLite is intentionally the current local-development database: both the FastAPI default and Alembic configuration target `backend/campusconnect.db`. The Compose stack defines PostgreSQL for container/staging-style execution. No conversion or deletion is appropriate. The next local backend run should preserve and use the existing SQLite file unless you explicitly choose the Docker/PostgreSQL path.
+PostgreSQL is currently the active application configuration and Alembic reports `PostgresqlImpl`. The Compose PostgreSQL 16 stack is already healthy, and the backend container is healthy on port 8000. This host system also has another PostgreSQL 15 container. No migration, conversion, database deletion, or reset was performed. The existing database and backup must be preserved.
 
 ## External or physical-device requirements
 
-- Gemini live processing requires a user-supplied `GEMINI_API_KEY`; without it the supported rule-based fallback remains active.
+- Gemini live processing requires a user-supplied `GEMINI_API_KEY`; if absent, the supported rule-based fallback remains active.
 - Meta WhatsApp webhook validation requires official Meta credentials and verification; it is not needed for local fallback testing.
-- Android execution needs Android Studio/SDK platform 35, Build Tools, Platform Tools/ADB, and a compatible Gradle wrapper. A real approved Android device is required for notification-access, offline queue, HTTPS synchronization, and revocation validation.
-- Docker execution needs Docker Desktop running and API permission for the current Windows user.
+- Android execution has Android Studio, SDK, ADB, Java 17, and a compatible wrapper available. A real approved Android device is still required for notification access, offline queue, HTTPS synchronization, and revocation validation.
+- Docker Desktop and engine access are available; existing containers must not be recreated or removed without approval.
 
 ## Current local startup order
 
-1. Preserve the existing SQLite database and start the backend using `backend/venv`.
-2. Verify `/health`, `/api/v1/health`, `/ready`, and Swagger.
-3. Start the Vite frontend on port 5173 and confirm its `/api` proxy reaches the backend.
+1. Preserve the existing PostgreSQL database and containers.
+2. Verify the already-running backend and `/health`, `/api/v1/health`, `/ready`, and Swagger.
+3. Verify or start the Vite frontend on port 5173 and confirm its `/api` proxy reaches the backend.
 4. Run integration/regression checks with synthetic data only.
-5. Configure Android Studio/SDK and a compatible Gradle wrapper, then run Android unit tests/build.
+5. Synchronize and build the Android project with the existing Gradle wrapper and configured SDK.
 6. Complete authorized physical-device testing last.
 
 ## First execution set after approval
 
 ```powershell
-Set-Location 'D:\CAMPUSCONNECT AI\backend'
-.\venv\Scripts\Activate.ps1
-python -c "from zoneinfo import ZoneInfo; print(ZoneInfo('Asia/Kolkata'))"
-alembic current
-alembic heads
-uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+Set-Location 'D:\CAMPUSCONNECT AI'
+docker compose ps
+curl.exe -i http://127.0.0.1:8000/health
+curl.exe -i http://127.0.0.1:8000/api/v1/health
+curl.exe -i http://127.0.0.1:8000/ready
 ```
 
-In a second PowerShell window after the backend is healthy:
+In a second PowerShell window:
 
 ```powershell
 Set-Location 'D:\CAMPUSCONNECT AI\frontend'
 npm run dev
 ```
 
-No credentials, database deletion, migration, Docker startup, dependency installation, cloud action, or Android installation was performed during this audit.
+No credentials were read or disclosed, no database was deleted, migrated, reset, converted, or restored, no dependency was installed, no cloud action was performed, and no Android application was installed during this audit.

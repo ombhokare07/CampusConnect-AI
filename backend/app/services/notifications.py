@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 
-from app.models.announcement import Announcement, AnnouncementCategory, AnnouncementPriority
+from app.models.announcement import Announcement, AnnouncementCategory, AnnouncementPriority, VerificationStatus
 from app.models.notification import Notification, NotificationPreference, NotificationType
 from app.models.user import User
 
@@ -30,6 +30,8 @@ async def _preferences_for_active_users(db: AsyncSession) -> list[tuple[User, No
 
 async def create_new_announcement_notifications(db: AsyncSession, announcement: Announcement) -> int:
     """Create only preference-matched in-app alerts for a newly canonical announcement."""
+    if announcement.verification_status != VerificationStatus.VERIFIED.value:
+        return 0
     preference_field = _preference_field(announcement.category, announcement.priority, announcement.is_pinned)
     if not preference_field:
         return 0
@@ -61,6 +63,7 @@ async def create_deadline_reminders(db: AsyncSession, days_ahead: int = 3) -> in
     announcements = (await db.execute(
         select(Announcement).where(
             Announcement.is_archived == False,  # noqa: E712
+            Announcement.verification_status == VerificationStatus.VERIFIED.value,
             Announcement.deadline.is_not(None),
             Announcement.deadline >= now,
             Announcement.deadline <= cutoff,

@@ -4,7 +4,7 @@
 
 CampusConnect applies the following controls to the collection and dashboard workflow:
 
-- Android collectors require explicit Android notification access, an approved source allowlist, encrypted local configuration, HTTPS, and a device-specific token. Administrators can rotate or revoke a device.
+- Android collectors require explicit Android notification access, encrypted local credential configuration, HTTPS, and a device-specific token. Group names do not filter ingestion; Android-collected announcements are held for human review. Administrators can rotate or revoke a device.
 - The backend enforces JWT authentication, role-based permissions, webhook HMAC validation, input schemas, audit records, and protected web routes.
 - An in-process rate limiter returns HTTP `429` with `Retry-After` for excessive API requests. Use a shared CDN/API-gateway rate limit in multi-instance production; the in-process limiter remains defence in depth.
 - Text notice uploads are limited to 5 MB and accept only UTF-8 `.txt`, `.md`, `.markdown`, or `.csv` files with an allowed content type. Binary PDF/image OCR is intentionally not accepted without a hardened external worker.

@@ -19,6 +19,13 @@ def test_production_settings_reject_insecure_defaults():
             SECRET_KEY="this-is-a-unique-test-secret-with-more-than-32-characters",
             DATABASE_URL="sqlite+aiosqlite:///./campusconnect.db",
         )
+    with pytest.raises(ValueError, match="CORS_ORIGINS"):
+        Settings(
+            ENVIRONMENT="production",
+            SECRET_KEY="this-is-a-unique-test-secret-with-more-than-32-characters",
+            DATABASE_URL="postgresql+asyncpg://user:pass@db/campus",
+            CORS_ORIGINS="*",
+        )
 
 
 @pytest.mark.asyncio
@@ -75,6 +82,9 @@ async def test_upload_allowlist_and_retention_archives_institutional_content(cli
     assert completed.json()["announcements_archived"] == 1
     assert completed.json()["notifications_deleted"] >= 1
 
-    retained = await client.get(f"/api/v1/announcements/{announcement_id}")
+    retained = await client.get(
+        f"/api/v1/announcements/{announcement_id}",
+        headers=role_users["admin"]["headers"],
+    )
     assert retained.status_code == 200
     assert retained.json()["is_archived"] is True

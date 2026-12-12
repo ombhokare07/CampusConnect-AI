@@ -11,7 +11,6 @@ import ai.campusconnect.collector.network.AndroidSyncRequest
 import ai.campusconnect.collector.network.HeartbeatPayload
 import ai.campusconnect.collector.network.IngestionApi
 import okhttp3.OkHttpClient
-import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 
@@ -38,7 +37,7 @@ class NotificationSyncWorker(context: Context, params: WorkerParameters) : Corou
                 payload = HeartbeatPayload(
                     battery_level = DeviceTelemetry.batteryPercentage(applicationContext),
                     app_version = BuildConfig.VERSION_NAME,
-                    pending_messages = pending.size,
+                    pending_messages = dao.pendingCount(),
                     received_count = stats.receivedCount,
                     uploaded_count = stats.uploadedCount,
                     failed_sync_count = stats.failedCount,
@@ -72,7 +71,7 @@ class NotificationSyncWorker(context: Context, params: WorkerParameters) : Corou
                 return if (response.code() >= 500 || response.code() == 429) Result.retry() else Result.failure()
             }
             val completed = pending.zip(results)
-                .filter { (_, result) -> result.status in setOf("created", "duplicate_merged", "ignored_unapproved") }
+                .filter { (_, result) -> result.status in setOf("created", "duplicate_merged", "ignored_unapproved", "ignored_irrelevant") }
                 .map { (record, _) -> record.id }
             if (completed.isNotEmpty()) {
                 dao.deleteByIds(completed)
@@ -80,9 +79,18 @@ class NotificationSyncWorker(context: Context, params: WorkerParameters) : Corou
             }
             val retryIds = pending.map { it.id } - completed.toSet()
             if (retryIds.isNotEmpty()) {
-                dao.markFailed(retryIds, "Backend did not accept message")
+                val exhausted = pending
+                    .filter { it.attemptCount + 1 >= MAX_ATTEMPTS && it.id in retryIds }
+                    .map { it.id }
+                if (exhausted.isNotEmpty()) {
+                    dao.deleteByIds(exhausted)
+                }
+                val retryable = retryIds - exhausted.toSet()
+                if (retryable.isNotEmpty()) {
+                    dao.markFailed(retryable.toList(), "Backend did not accept message")
+                }
                 CollectorPreferences(applicationContext).recordFailure()
-                Result.retry()
+                if (retryable.isNotEmpty()) Result.retry() else Result.success()
             } else Result.success()
         } catch (exception: Exception) {
             dao.markFailed(pending.map { it.id }, exception.javaClass.simpleName)
@@ -92,8 +100,7 @@ class NotificationSyncWorker(context: Context, params: WorkerParameters) : Corou
     }
 
     private fun api(baseUrl: String): IngestionApi {
-        val logging = HttpLoggingInterceptor().apply { level = HttpLoggingInterceptor.Level.BASIC }
-        val client = OkHttpClient.Builder().addInterceptor(logging).build()
+        val client = OkHttpClient.Builder().build()
         return Retrofit.Builder()
             .baseUrl("${baseUrl.removeSuffix("/")}/")
             .client(client)
@@ -102,5 +109,8 @@ class NotificationSyncWorker(context: Context, params: WorkerParameters) : Corou
             .create(IngestionApi::class.java)
     }
 
-    private companion object { const val BATCH_SIZE = 50 }
+    private companion object {
+        const val BATCH_SIZE = 50
+        const val MAX_ATTEMPTS = 10
+    }
 }

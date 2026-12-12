@@ -8,11 +8,12 @@ from sqlalchemy.future import select
 from sqlalchemy.orm import selectinload
 
 from app.core.database import get_db
-from app.api.deps import require_roles
+from app.api.deps import get_optional_current_user, require_roles
 from app.core.audit import record_audit_log
 from app.models.announcement import Announcement, AnnouncementSource, AnnouncementCategory, AnnouncementPriority, VerificationStatus
 from app.models.user import User, UserRole
 from app.schemas.announcement import AnnouncementResponse, AnnouncementUpdate, PaginatedAnnouncements
+from app.services.expiry import active_announcement_filter, announcement_expires_at, is_expired
 
 router = APIRouter(prefix="/announcements", tags=["Announcements"])
 
@@ -47,6 +48,7 @@ def _to_response(ann: Announcement) -> AnnouncementResponse:
         updated_at=ann.updated_at,
         source_count=max(len(source_names), len(ann.sources or []), 1),
         source_names=source_names,
+        expires_at=announcement_expires_at(ann.deadline),
     )
 
 
@@ -59,10 +61,28 @@ async def list_announcements(
     search: Optional[str] = Query(None),
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
+    include_expired: bool = Query(False),
+    current_user: Optional[User] = Depends(get_optional_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """List canonical announcements with filtering, search, and pagination."""
+    """List canonical announcements with filtering, search, and pagination.
+
+    Public users and students receive student-safe visibility restrictions.
+    Staff (moderator, faculty, HOD, admin) can see expired announcements.
+    Authenticated students may opt in with include_expired=true.
+    """
+    is_public = current_user is None
+    is_student = current_user is not None and current_user.role == UserRole.STUDENT.value
+    apply_expiry_filter = (is_public or is_student) and (is_public or not include_expired)
+
+    if archived and (is_public or is_student):
+        return PaginatedAnnouncements(items=[], total=0, page=page, page_size=page_size, total_pages=1)
+
     filters = [Announcement.is_archived == archived]
+    if is_public or is_student:
+        filters.append(Announcement.verification_status == VerificationStatus.VERIFIED.value)
+    if apply_expiry_filter:
+        filters.append(active_announcement_filter())
     if category:
         filters.append(Announcement.category == category)
     if priority:
@@ -106,9 +126,14 @@ async def list_announcements(
 @router.get("/{announcement_id}", response_model=AnnouncementResponse)
 async def get_announcement(
     announcement_id: UUID,
+    current_user: Optional[User] = Depends(get_optional_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Retrieve full announcement detail with source lineage."""
+    """Retrieve full announcement detail with source lineage.
+
+    Public users and students cannot access expired announcements (past 2-day grace period).
+    Staff (moderator, faculty, HOD, admin) can access all announcements.
+    """
     stmt = (
         select(Announcement)
         .options(selectinload(Announcement.sources).selectinload(AnnouncementSource.original_message))
@@ -117,6 +142,15 @@ async def get_announcement(
     ann = (await db.execute(stmt)).scalars().first()
     if not ann:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Announcement not found.")
+
+    is_public = current_user is None
+    is_student = current_user is not None and current_user.role == UserRole.STUDENT.value
+    if (is_public or is_student) and (
+        ann.verification_status != VerificationStatus.VERIFIED.value
+        or is_expired(ann.deadline)
+    ):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Announcement not found.")
+
     return _to_response(ann)
 
 
@@ -151,6 +185,11 @@ async def update_announcement(
     for field, allowed in valid_values.items():
         if field in updates and updates[field] not in allowed:
             raise HTTPException(status_code=422, detail=f"Invalid {field} value.")
+    if "verification_status" in updates:
+        raise HTTPException(
+            status_code=422,
+            detail="Verification status must be changed through the review-resolution workflow.",
+        )
     for field, value in updates.items():
         setattr(announcement, field, value)
     await record_audit_log(

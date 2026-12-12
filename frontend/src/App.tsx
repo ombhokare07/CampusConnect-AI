@@ -27,7 +27,9 @@ export function App() {
                     <Route path="/" element={<DashboardPage />} />
                     <Route path="/category/:slug" element={<CategoryPage mode="category" />} />
                     <Route path="/important" element={<CategoryPage mode="important" />} />
-                    <Route path="/archives" element={<CategoryPage mode="archives" />} />
+                    <Route element={<ProtectedRoute staffOnly />}>
+                      <Route path="/archives" element={<CategoryPage mode="archives" />} />
+                    </Route>
                     <Route path="/announcements/:id" element={<AnnouncementDetailPage />} />
                     <Route element={<ProtectedRoute />}>
                       <Route path="/saved" element={<CategoryPage mode="saved" />} />

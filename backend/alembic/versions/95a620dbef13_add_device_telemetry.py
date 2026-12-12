@@ -23,7 +23,12 @@ def upgrade() -> None:
     # Earlier development builds stored raw tokens. They cannot be converted to
     # a bcrypt hash without keeping the secret, so revoke them safely. An admin
     # must provision/rotate the collector and distribute its new one-time token.
-    op.execute("UPDATE android_devices SET auth_token = '__REPROVISION_REQUIRED__', is_active = 0, last_sync_status = 'reprovision_required'")
+    op.execute(
+        "UPDATE android_devices "
+        "SET auth_token = '__REPROVISION_REQUIRED__', "
+        "is_active = FALSE, "
+        "last_sync_status = 'reprovision_required'"
+    )
 
 
 def downgrade() -> None:

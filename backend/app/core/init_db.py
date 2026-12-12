@@ -53,29 +53,12 @@ async def seed_initial_data():
 
         existing_sources = (await session.execute(select(MessageSource))).scalars().all()
         if not existing_sources:
-            # These are labels only, not credentials. The college must confirm
-            # approved sources before a production collector is provisioned.
             sources = [
-                MessageSource(
-                    source_type=IngestionSourceType.ANDROID_NOTIFICATION.value,
-                    source_name="TE-COMP-OFFICIAL",
-                    is_approved=True
-                ),
-                MessageSource(
-                    source_type=IngestionSourceType.ANDROID_NOTIFICATION.value,
-                    source_name="TPO-2025-BATCH",
-                    is_approved=True
-                ),
-                MessageSource(
-                    source_type=IngestionSourceType.ANDROID_NOTIFICATION.value,
-                    source_name="AI-DS-DEPARTMENT",
-                    is_approved=True
-                ),
                 MessageSource(
                     source_type=IngestionSourceType.COLLEGE_ADMIN.value,
                     source_name="College Administration Portal",
-                    is_approved=True
-                )
+                    is_approved=True,
+                ),
             ]
             session.add_all(sources)
         await session.commit()

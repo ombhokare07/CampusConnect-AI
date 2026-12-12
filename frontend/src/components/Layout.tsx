@@ -53,7 +53,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
     { label: "Important Announcements", to: "/important", icon: Pin },
     { label: "Saved Items", to: "/saved", icon: Bookmark },
     { label: "Notifications", to: "/notifications", icon: Bell, badge: unreadCount },
-    { label: "Archives", to: "/archives", icon: Archive },
+    { label: "Archives", to: "/archives", icon: Archive, staffOnly: true },
     { label: "Profile", to: "/profile", icon: UserIcon },
     { label: "Admin Panel", to: "/admin", icon: ShieldCheck, staffOnly: true },
   ];

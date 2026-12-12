@@ -1,3 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -9,26 +10,85 @@
         android:orientation="vertical"
         android:padding="24dp">
 
-        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="CampusConnect Collector" android:textSize="24sp" android:textStyle="bold" />
-        <TextView android:id="@+id/statusText" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:textSize="14sp" />
-        <TextView android:id="@+id/statsText" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:textSize="14sp" />
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="CampusConnect Collector"
+            android:textSize="24sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/statusText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:textSize="14sp" />
+
+        <TextView
+            android:id="@+id/statsText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:textSize="14sp" />
 
         <com.google.android.material.switchmaterial.SwitchMaterial
             android:id="@+id/collectionSwitch"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="20dp"
-            android:text="Collection active" />
+            android:text="Automatic collection active" />
 
-        <EditText android:id="@+id/backendUrlInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="20dp" android:hint="HTTPS backend URL (for example https://api.example.edu)" android:inputType="textUri" />
-        <EditText android:id="@+id/deviceIdInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:hint="Provisioned device ID" android:inputType="text" />
-        <EditText android:id="@+id/deviceTokenInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:hint="Provisioned device token" android:inputType="textPassword" />
-        <EditText android:id="@+id/allowlistInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:gravity="top" android:hint="Approved group names, separated by commas" android:inputType="textMultiLine" android:minLines="3" />
+        <EditText
+            android:id="@+id/backendUrlInput"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:hint="HTTPS backend URL"
+            android:inputType="textUri" />
 
-        <Button android:id="@+id/saveButton" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="20dp" android:text="Save secure settings" />
-        <Button android:id="@+id/notificationAccessButton" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="Grant notification access" />
-        <Button android:id="@+id/batteryButton" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="Allow background operation" />
+        <EditText
+            android:id="@+id/deviceIdInput"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:hint="Provisioned device ID"
+            android:inputType="text" />
 
-        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="20dp" android:text="Privacy: only notifications from WhatsApp and WhatsApp Business that match an approved group are buffered. Hidden previews and muted or disabled notifications cannot be recovered." android:textSize="13sp" />
+        <EditText
+            android:id="@+id/deviceTokenInput"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:hint="Provisioned device token"
+            android:inputType="textPassword" />
+
+        <Button
+            android:id="@+id/saveButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:text="Save secure settings" />
+
+        <Button
+            android:id="@+id/notificationAccessButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Grant notification access" />
+
+        <Button
+            android:id="@+id/batteryButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Allow background operation" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:text="Privacy: automatically processes eligible WhatsApp and WhatsApp Business notifications. Only relevant college announcements should be published. Casual messages must be discarded, and uncertain announcements held for review. Hidden notification previews cannot be recovered."
+            android:textSize="13sp" />
+
     </LinearLayout>
 </ScrollView>

@@ -14,7 +14,7 @@ The portal calls the following protected APIs:
 | --- | --- | --- |
 | Publish official announcement | `POST /api/v1/ingestion/admin` | Faculty, HOD, Administrator |
 | Curate/pin/archive canonical announcement | `PATCH /api/v1/announcements/{id}` | Faculty, HOD, Administrator |
-| Manage approved sources | `GET/POST/PATCH /api/v1/admin/sources` | Staff read; Faculty/HOD/Admin write |
+| Track source metadata | `GET/POST/PATCH /api/v1/admin/sources` | Staff read; Faculty/HOD/Admin write |
 | Resolve review queue | `GET /api/v1/admin/review-queue`, `POST /api/v1/admin/review-queue/{id}/resolve` | Staff |
 | Monitor device/processing state | `/api/v1/devices`, `/api/v1/admin/overview`, `/api/v1/admin/processing-failures` | Role protected |
 
@@ -29,4 +29,4 @@ The integration endpoint is `GET/POST /api/v1/ingestion/whatsapp/webhook`.
 - Incoming supported message types are converted by `WhatsAppCloudAPIAdapter` into the same internal envelope used by every other source. The official `wamid` becomes the idempotency key.
 - The portal reports only whether each credential is configured. Credentials themselves remain environment variables and are never persisted in or returned by the API.
 
-This adapter supports only messages Meta actually delivers to the business account. It does not scrape WhatsApp Web, capture sessions, or claim access to arbitrary existing group chats. The Android collector remains independent and is used only for approved group notifications delivered to its dedicated device.
+This adapter supports only messages Meta actually delivers to the business account. It does not scrape WhatsApp Web, capture sessions, or claim access to arbitrary existing group chats. The Android collector remains independent and ingests WhatsApp/WhatsApp Business notifications delivered to its dedicated device, regardless of group name; Android-collected announcements require human review before student publication.

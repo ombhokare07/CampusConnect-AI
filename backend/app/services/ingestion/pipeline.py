@@ -1,4 +1,4 @@
-import hashlib
+﻿import hashlib
 import re
 from datetime import datetime, timezone
 from typing import Optional
@@ -7,7 +7,6 @@ from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 
-from app.core.config import settings
 from app.models.announcement import (
     Announcement,
     AnnouncementCategory,
@@ -26,6 +25,85 @@ from app.services.duplicate_detection import DuplicateDetectionService
 from app.services.notifications import create_new_announcement_notifications
 
 URL_RE = re.compile(r"https?://[^\s<>\"']+", re.IGNORECASE)
+IRRELEVANT_MESSAGE_PATTERNS = (
+    re.compile(
+        r"^(?:good\s+(?:morning|afternoon|evening)(?:\s+(?:everyone|all|team|friends))?|hi|hello|hey(?:\s+(?:everyone|all|team|friends))?|thanks?|thank\s+you|ok(?:ay)?|bye|goodbye|welcome)[\s!.]*$",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"^(?:lol|haha|lmao|joke|emoji|react(?:ed)?|sticker|image|photo|video)[\s!.]*$",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"^(?:happy\s+(?:birthday|bday)\b[\s\S]*|"
+        r"thanks?(?:\s+[^.!?]{1,100})?|thank\s+you(?:\s+[^.!?]{1,100})?|"
+        r"congrats?(?:ulations)?(?:\s+[^.!?]{1,100})?|"
+        r"how\s+(?:are\s+you|was\s+your\s+day)(?:\s+[^.!?]{1,80})?|"
+        r"what(?:'s| is)\s+up|see\s+you(?:\s+[^.!?]{1,80})?|"
+        r"take\s+care|good\s+night|have\s+a\s+(?:great|good|nice)\s+day|"
+        r"(?:i'?m|im)\s+on\s+my\s+way|"
+        r"(?:react(?:ed)?|liked|loved|laughed\s+at)\b[\s\S]{0,80})[\s!.?,]*$",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"^(?:(?:\d+\s+)?(?:new|unread)\s+messages?(?:\s+\(\d+\))?|"
+        r"you\s+have\s+\d+\s+(?:new|unread)\s+messages?|"
+        r"checking\s+for\s+(?:new\s+)?messages?\.{0,3}|"
+        r"you\s+may\s+have\s+new\s+messages?|"
+        r"missed\s+(?:(?:voice|video)\s+)?call(?:\s+from\s+[^.!?]+)?)[\s.!]*$",
+        re.IGNORECASE,
+    ),
+)
+ANNOUNCEMENT_CUES = re.compile(
+    r"\b(?:internship|internships|placement|placements|hackathon|workshop|"
+    r"seminar|scholarship|competition|recruitment|job\s+opportunit(?:y|ies)|"
+    r"registration|register|apply|application|applications|deadline|last\s+date|"
+    r"eligibility|vacancy|vacancies|exam|examination|assignment|submit|submission|"
+    r"official\s+notice|students\s+are\s+required|please\s+attend|"
+    r"shortlisted|selected\s+candidates)\b",
+    re.IGNORECASE,
+)
+CASUAL_CONVERSATION_CUES = (
+    "thanks",
+    "thank you",
+    "nice work",
+    "great job",
+    "well done",
+    "see you",
+    "catch you",
+    "take care",
+    "how are you",
+    "hope you",
+    "good night",
+    "have a good day",
+    "everyone",
+    "friends",
+    "today",
+    "tomorrow",
+)
+
+
+def is_clearly_irrelevant_message(text: str) -> bool:
+    stripped = text.strip()
+    if len(stripped) < 6:
+        return True
+    if not any(character.isalnum() for character in stripped):
+        return True
+    # Never discard a message that contains recognizable announcement cues.
+    if ANNOUNCEMENT_CUES.search(stripped):
+        return False
+    if any(pattern.fullmatch(stripped) for pattern in IRRELEVANT_MESSAGE_PATTERNS):
+        return True
+    normalized = " ".join(stripped.lower().split())
+    casual_cue_count = sum(
+        cue in normalized for cue in CASUAL_CONVERSATION_CUES
+    )
+    # Treat as irrelevant if multiple casual cues are present without announcement content.
+    return casual_cue_count >= 2
+
+
+def is_android_announcement_candidate(text: str) -> bool:
+    return bool(ANNOUNCEMENT_CUES.search(text.strip()))
 
 
 def normalize_message_text(text: str) -> str:
@@ -66,30 +144,7 @@ def _extract_baseline_title(text: str, fallback_source: str) -> str:
 
 
 class IngestionPipelineService:
-    """Unified ingestion bus: allowlist check, idempotency, persistence, and canonical linking."""
-
-    @staticmethod
-    async def is_source_approved(db: AsyncSession, source_type: str, source_name: str) -> bool:
-        if source_type != IngestionSourceType.ANDROID_NOTIFICATION.value:
-            return True
-
-        normalized_name = source_name.strip().lower()
-        res = await db.execute(
-            select(MessageSource).where(
-                MessageSource.source_type == source_type,
-                MessageSource.is_approved == True,  # noqa: E712
-            )
-        )
-        db_sources = res.scalars().all()
-        for src in db_sources:
-            if src.source_name.strip().lower() in normalized_name or normalized_name in src.source_name.strip().lower():
-                return True
-
-        for allowed in settings.approved_groups_list:
-            if allowed in normalized_name:
-                return True
-
-        return False
+    """Unified ingestion bus: idempotency, persistence, and canonical linking."""
 
     @classmethod
     async def ingest_envelope(
@@ -104,11 +159,13 @@ class IngestionPipelineService:
                 message="Empty message text cannot be ingested.",
             )
 
-        approved = await cls.is_source_approved(db, envelope.source_type, envelope.source_name)
-        if not approved:
+        if envelope.source_type == IngestionSourceType.ANDROID_NOTIFICATION.value and (
+            envelope.incomplete_content
+            or not is_android_announcement_candidate(envelope.message_text)
+        ):
             return IngestionResultItem(
-                status="ignored_unapproved",
-                message=f"Source '{envelope.source_name}' is not in the approved allowlist.",
+                status="ignored_irrelevant",
+                message="Android preview did not match announcement cues and was discarded.",
             )
 
         # Idempotency check on external_message_id
@@ -149,7 +206,10 @@ class IngestionPipelineService:
             msg_source = MessageSource(
                 source_type=envelope.source_type,
                 source_name=envelope.source_name,
-                is_approved=True,
+                is_approved=(
+                    envelope.source_type
+                    != IngestionSourceType.ANDROID_NOTIFICATION.value
+                ),
             )
             db.add(msg_source)
             await db.flush()
@@ -178,6 +238,25 @@ class IngestionPipelineService:
         )
         db.add(job)
         await db.flush()
+
+        if is_clearly_irrelevant_message(envelope.message_text):
+            job.status = ProcessingJobStatus.COMPLETED.value
+            job.completed_at = datetime.now(timezone.utc)
+            db.add(
+                ProcessingLog(
+                    job_id=job.id,
+                    level="INFO",
+                    stage="publication_safety",
+                    message="Message rejected as clearly irrelevant or casual.",
+                    details={"reason": "casual_or_irrelevant"},
+                )
+            )
+            await db.flush()
+            return IngestionResultItem(
+                status="ignored_irrelevant",
+                original_message_id=original_msg.id,
+                message="Clearly irrelevant message was preserved in source logs but not published.",
+            )
 
         # Exact hash duplicate check against existing OriginalMessages
         dup_res = await db.execute(
@@ -291,7 +370,8 @@ class IngestionPipelineService:
         needs_review = (
             bool(meta.get("requires_review"))
             or envelope.incomplete_content
-            or ai_result.needs_review
+            or envelope.source_type == IngestionSourceType.ANDROID_NOTIFICATION.value
+            or (ai_result.needs_review and not bool(meta.get("bypass_ai_review")))
             or near_match is not None
         )
         verification_status = (
@@ -350,6 +430,8 @@ class IngestionPipelineService:
                 reason = "manual_submission_review"
             elif near_match:
                 reason = "potential_duplicate"
+            elif envelope.source_type == IngestionSourceType.ANDROID_NOTIFICATION.value:
+                reason = "android_notification_requires_moderation"
             else:
                 reason = ai_result.review_reason or "low_ai_confidence"
             db.add(

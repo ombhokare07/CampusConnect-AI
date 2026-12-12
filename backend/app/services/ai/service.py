@@ -269,6 +269,10 @@ class GeminiProvider:
             "review_recommendation": data.get("review_recommendation", "recommended"),
         })
         confidence = min(max(extracted["classification_confidence"], 0), 1, max(extracted["extraction_confidence"], 0))
+        uncertain_category = category in {
+            AnnouncementCategory.GENERAL_ANNOUNCEMENT.value,
+            AnnouncementCategory.OTHER.value,
+        }
         return AIAnalysisResult(
             title=str(data.get("title") or _first_meaningful_line(original))[:300],
             category=category,
@@ -280,8 +284,18 @@ class GeminiProvider:
             application_url=data.get("application_url") if isinstance(data.get("application_url"), str) else None,
             contact_info=data.get("contact_info") if isinstance(data.get("contact_info"), str) else None,
             confidence_score=confidence,
-            needs_review=confidence < settings.AI_REVIEW_CONFIDENCE_THRESHOLD or extracted["review_recommendation"] == "required",
-            review_reason="low_ai_confidence" if confidence < settings.AI_REVIEW_CONFIDENCE_THRESHOLD else None,
+            needs_review=(
+                confidence < settings.AI_REVIEW_CONFIDENCE_THRESHOLD
+                or uncertain_category
+                or extracted["review_recommendation"] == "required"
+            ),
+            review_reason=(
+                "uncertain_category"
+                if uncertain_category
+                else "low_ai_confidence"
+                if confidence < settings.AI_REVIEW_CONFIDENCE_THRESHOLD
+                else "required_review"
+            ),
         )
 
 

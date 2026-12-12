@@ -53,7 +53,13 @@ async def register_user(
     }
     if requested_role in privileged_roles:
         user_count = (await db.execute(select(func.count(User.id)))).scalar_one()
-        if user_count > 0:
+        bootstrap_secret = getattr(user_in, "bootstrap_secret", None)
+        bootstrap_allowed = (
+            user_count == 0
+            and bool(settings.INITIAL_ADMIN_BOOTSTRAP_SECRET)
+            and bootstrap_secret == settings.INITIAL_ADMIN_BOOTSTRAP_SECRET
+        )
+        if not bootstrap_allowed:
             requested_role = UserRole.STUDENT.value
 
     user = User(
@@ -120,7 +126,14 @@ async def _authenticate_user(
     token = create_access_token(
         subject=str(user.id),
         expires_delta=access_token_expires,
-        extra_claims={"role": user.role},
+        extra_claims={
+            "role": user.role,
+            "pwd_changed_at": (
+                user.password_changed_at.timestamp()
+                if user.password_changed_at is not None
+                else None
+            ),
+        },
     )
 
     await record_audit_log(
@@ -152,7 +165,7 @@ async def login(
     return await _authenticate_user(login_data.email, login_data.password, request, db)
 
 
-@router.post("/token", response_model=Token, include_in_schema=False)
+@router.post("/token", response_model=Token)
 async def login_for_access_token(
     request: Request,
     form_data: OAuth2PasswordRequestForm = Depends(),
@@ -256,6 +269,7 @@ async def change_password(
         )
 
     current_user.hashed_password = get_password_hash(payload.new_password)
+    current_user.password_changed_at = datetime.now(timezone.utc)
     await record_audit_log(
         db,
         action="auth.password_change",

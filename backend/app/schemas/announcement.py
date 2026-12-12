@@ -65,6 +65,7 @@ class AnnouncementResponse(AnnouncementBase):
     updated_at: datetime
     source_count: int = 1
     source_names: List[str] = Field(default_factory=list)
+    expires_at: Optional[datetime] = None
 
 
 

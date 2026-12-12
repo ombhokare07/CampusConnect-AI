@@ -75,6 +75,7 @@ export interface Announcement {
   updated_at: string;
   source_count: number;
   source_names: string[];
+  expires_at: string | null;
   sender?: string | null;
   sources_detail?: AnnouncementSourceDetail[];
 }

@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { apiRequest } from "@/lib/api";
 import { SAMPLE_ANNOUNCEMENTS, SAMPLE_NOTIFICATIONS } from "@/lib/sampleData";
 import { useAuth } from "@/contexts/AuthContext";
@@ -39,7 +39,7 @@ const SAVED_STORAGE_KEY = "campusconnect_saved_items";
 const APPS_STORAGE_KEY = "campusconnect_applications";
 
 export function AnnouncementsProvider({ children }: { children: React.ReactNode }) {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
   const [announcements, setAnnouncements] = useState<Announcement[]>(SAMPLE_ANNOUNCEMENTS);
   const [isLoading, setIsLoading] = useState(true);
   const [isPreviewMode, setIsPreviewMode] = useState(true);
@@ -65,6 +65,21 @@ export function AnnouncementsProvider({ children }: { children: React.ReactNode 
       }
     }
   );
+  const accountGeneration = useRef(0);
+
+  useEffect(() => {
+    accountGeneration.current += 1;
+  }, [user?.id]);
+
+  useEffect(() => {
+    if (!isAuthenticated) {
+      setSavedItems({});
+      setApplications({});
+      setNotifications(SAMPLE_NOTIFICATIONS);
+      localStorage.removeItem(SAVED_STORAGE_KEY);
+      localStorage.removeItem(APPS_STORAGE_KEY);
+    }
+  }, [isAuthenticated]);
 
   useEffect(() => {
     localStorage.setItem(SAVED_STORAGE_KEY, JSON.stringify(savedItems));
@@ -75,11 +90,24 @@ export function AnnouncementsProvider({ children }: { children: React.ReactNode 
   }, [applications]);
 
   const refreshAnnouncements = useCallback(async () => {
+    const generation = accountGeneration.current;
     setIsLoading(true);
     try {
-      const res = await apiRequest<{ items: Announcement[] }>("/announcements?page_size=100");
-      if (res && Array.isArray(res.items)) {
-        setAnnouncements(res.items);
+      const activeRes = await apiRequest<{ items: Announcement[] }>("/announcements?page_size=100");
+      if (generation !== accountGeneration.current) return;
+      let nextAnnouncements = activeRes?.items || [];
+      if (user && ["moderator", "faculty", "hod", "admin"].includes(user.role)) {
+        const archivedRes = await apiRequest<{ items: Announcement[] }>(
+          "/announcements?archived=true&page_size=100&include_expired=true"
+        );
+        if (generation !== accountGeneration.current) return;
+        const combined = new Map<string, Announcement>();
+        nextAnnouncements.forEach((item) => combined.set(item.id, item));
+        (archivedRes?.items || []).forEach((item) => combined.set(item.id, item));
+        nextAnnouncements = Array.from(combined.values());
+      }
+      if (Array.isArray(nextAnnouncements)) {
+        setAnnouncements(nextAnnouncements);
         setIsPreviewMode(false);
       }
     } catch {
@@ -89,11 +117,26 @@ export function AnnouncementsProvider({ children }: { children: React.ReactNode 
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [user?.role]);
 
   useEffect(() => {
     void refreshAnnouncements();
-  }, [refreshAnnouncements]);
+  }, [refreshAnnouncements, user?.id]);
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    const interval = setInterval(() => {
+      void refreshAnnouncements();
+    }, 5 * 60 * 1000);
+    const onFocus = () => {
+      void refreshAnnouncements();
+    };
+    window.addEventListener("focus", onFocus);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [isAuthenticated, refreshAnnouncements]);
 
   const refreshNotifications = useCallback(async () => {
     if (!isAuthenticated) {
@@ -112,12 +155,19 @@ export function AnnouncementsProvider({ children }: { children: React.ReactNode 
   }, [refreshNotifications]);
 
   const refreshPersonalization = useCallback(async () => {
-    if (!isAuthenticated) return;
+    if (!isAuthenticated || !user) {
+      setSavedItems({});
+      setApplications({});
+      setNotifications(SAMPLE_NOTIFICATIONS);
+      return;
+    }
+    const generation = accountGeneration.current;
     try {
       const [saved, tracked] = await Promise.all([
         apiRequest<Array<{ announcement_id: string; notes: string | null; created_at: string }>>("/users/me/saved"),
         apiRequest<Array<{ announcement_id: string; status: ApplicationStatus; applied_date: string; custom_notes: string | null }>>("/users/me/applications"),
       ]);
+      if (generation !== accountGeneration.current) return;
       setSavedItems(Object.fromEntries(saved.map((item) => [item.announcement_id, {
         announcement_id: item.announcement_id,
         notes: item.notes || "",
@@ -133,7 +183,7 @@ export function AnnouncementsProvider({ children }: { children: React.ReactNode 
       // Browser storage remains an offline fallback; it synchronizes after the
       // next successful authenticated refresh.
     }
-  }, [isAuthenticated]);
+  }, [isAuthenticated, user?.id]);
 
   useEffect(() => {
     void refreshPersonalization();

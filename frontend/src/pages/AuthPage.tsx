@@ -2,9 +2,9 @@ import React, { useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Sparkles } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
-import { ApiError } from "@/lib/api";
 
 export function AuthPage({ initialMode = "login" }: { initialMode?: "login" | "register" }) {
+  const [audience, setAudience] = useState<"student" | "staff">("student");
   const [mode, setMode] = useState<"login" | "register">(initialMode);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -14,9 +14,15 @@ export function AuthPage({ initialMode = "login" }: { initialMode?: "login" | "r
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  const { login, register } = useAuth();
+  const { login, register, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+
+  const selectAudience = (nextAudience: "student" | "staff") => {
+    setAudience(nextAudience);
+    setMode("login");
+    setError(null);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -24,7 +30,20 @@ export function AuthPage({ initialMode = "login" }: { initialMode?: "login" | "r
     setSubmitting(true);
     try {
       if (mode === "login") {
-        await login(email, password);
+        const signedInUser = await login(email, password);
+        const isStudentAccount = signedInUser.role === "student";
+        if (
+          (audience === "student" && !isStudentAccount) ||
+          (audience === "staff" && isStudentAccount)
+        ) {
+          await logout();
+          setError(
+            audience === "student"
+              ? "This is an Admin/Staff account. Choose the Admin / Staff sign-in option."
+              : "This is a Student account. Choose the Student sign-in option."
+          );
+          return;
+        }
       } else {
         await register({
           email,
@@ -37,7 +56,7 @@ export function AuthPage({ initialMode = "login" }: { initialMode?: "login" | "r
       const state = location.state as { from?: string } | null;
       navigate(state?.from || "/", { replace: true });
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Authentication failed.");
+      setError(err instanceof Error ? err.message : "Authentication failed.");
     } finally {
       setSubmitting(false);
     }
@@ -54,43 +73,96 @@ export function AuthPage({ initialMode = "login" }: { initialMode?: "login" | "r
           <p className="text-xs text-slate-500">Every Opportunity. One Smart Campus.</p>
         </div>
 
-        <div className="grid grid-cols-2 bg-slate-100 p-1 rounded-lg text-sm font-medium">
+        <div
+          aria-label="Choose account type"
+          className="grid grid-cols-2 rounded-lg bg-slate-100 p-1 text-sm font-medium"
+          role="tablist"
+        >
           <button
             type="button"
-            onClick={() => {
-              setMode("login");
-              setError(null);
-            }}
+            role="tab"
+            aria-selected={audience === "student"}
+            onClick={() => selectAudience("student")}
             className={
-              mode === "login"
-                ? "py-1.5 rounded-md bg-white text-slate-900 shadow-sm"
+              audience === "student"
+                ? "rounded-md bg-white py-1.5 text-slate-900 shadow-sm"
                 : "py-1.5 text-slate-600"
             }
           >
-            Sign In
+            Student
           </button>
           <button
             type="button"
-            onClick={() => {
-              setMode("register");
-              setError(null);
-            }}
+            role="tab"
+            aria-selected={audience === "staff"}
+            onClick={() => selectAudience("staff")}
             className={
-              mode === "register"
-                ? "py-1.5 rounded-md bg-white text-slate-900 shadow-sm"
+              audience === "staff"
+                ? "rounded-md bg-white py-1.5 text-slate-900 shadow-sm"
                 : "py-1.5 text-slate-600"
             }
           >
-            Register
+            Admin / Staff
           </button>
+        </div>
+
+        <div className="space-y-3">
+          <h2 className="text-center text-base font-semibold text-slate-900">
+            {audience === "student" ? "Student portal" : "Admin / Staff portal"}
+          </h2>
+          {audience === "student" ? (
+            <div
+              aria-label="Student account action"
+              className="grid grid-cols-2 rounded-lg bg-slate-100 p-1 text-sm font-medium"
+              role="tablist"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mode === "login"}
+                onClick={() => {
+                  setMode("login");
+                  setError(null);
+                }}
+                className={
+                  mode === "login"
+                    ? "rounded-md bg-white py-1.5 text-slate-900 shadow-sm"
+                    : "py-1.5 text-slate-600"
+                }
+              >
+                Sign In
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mode === "register"}
+                onClick={() => {
+                  setMode("register");
+                  setError(null);
+                }}
+                className={
+                  mode === "register"
+                    ? "rounded-md bg-white py-1.5 text-slate-900 shadow-sm"
+                    : "py-1.5 text-slate-600"
+                }
+              >
+                Register
+              </button>
+            </div>
+          ) : (
+            <p className="text-center text-xs text-slate-500">
+              Sign in with an existing Admin, HOD, Faculty, or Moderator account. Public staff registration is disabled.
+            </p>
+          )}
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
           {mode === "register" && (
             <>
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">Full Name</label>
+                <label htmlFor="fullName" className="mb-1 block text-xs font-medium text-slate-700">Full Name</label>
                 <input
+                  id="fullName"
                   type="text"
                   required
                   value={fullName}
@@ -101,8 +173,9 @@ export function AuthPage({ initialMode = "login" }: { initialMode?: "login" | "r
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Department</label>
+                  <label htmlFor="department" className="mb-1 block text-xs font-medium text-slate-700">Department</label>
                   <input
+                    id="department"
                     type="text"
                     value={department}
                     onChange={(e) => setDepartment(e.target.value)}
@@ -111,8 +184,9 @@ export function AuthPage({ initialMode = "login" }: { initialMode?: "login" | "r
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Year</label>
+                  <label htmlFor="academicYear" className="mb-1 block text-xs font-medium text-slate-700">Year</label>
                   <input
+                    id="academicYear"
                     type="text"
                     value={academicYear}
                     onChange={(e) => setAcademicYear(e.target.value)}
@@ -125,8 +199,9 @@ export function AuthPage({ initialMode = "login" }: { initialMode?: "login" | "r
           )}
 
           <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">College Email</label>
+            <label htmlFor="email" className="mb-1 block text-xs font-medium text-slate-700">College Email</label>
             <input
+              id="email"
               type="email"
               required
               value={email}
@@ -137,8 +212,9 @@ export function AuthPage({ initialMode = "login" }: { initialMode?: "login" | "r
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">Password</label>
+            <label htmlFor="password" className="mb-1 block text-xs font-medium text-slate-700">Password</label>
             <input
+              id="password"
               type="password"
               required
               minLength={8}
@@ -163,8 +239,8 @@ export function AuthPage({ initialMode = "login" }: { initialMode?: "login" | "r
             {submitting
               ? "Please wait..."
               : mode === "login"
-              ? "Sign In"
-              : "Create Student Account"}
+                ? audience === "student" ? "Sign In as Student" : "Sign In as Admin / Staff"
+                : "Create Student Account"}
           </button>
         </form>
       </div>
